@@ -42,6 +42,8 @@ Take JP4 off the KEMOJO. With JP4 on, and the J10 jumpers (IEI/IEO) on the Xoser
 
 The keys work from the serial terminal or from a keyboard on the machine, no matter which one is your console.
 
+If you only want it to listen to the serial terminal, type `XDEMO S`. That helps if your keyboard card is missing or not working, since RomWBW can see that as a key that's always held down. The demo checks for that on its own when it starts, but this way it doesn't look at the keyboard at all.
+
 ## Getting it onto your machine
 
 Any terminal program that does XMODEM will work. On the CP/M side, go to a drive you can write to and run XM from wherever it lives. On mine that's:

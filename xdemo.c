@@ -275,16 +275,31 @@ static void read_card_info(void)
 /*
  * Keyboard: polls serial unit 0 and every RomWBW terminal unit
  * (the PS/2 keyboard), whichever one is the console.
+ *
+ * If RomWBW is set up for a keyboard card that isn't there, the empty port
+ * can look like a key that is always down. So read out whatever is waiting,
+ * and leave out a keyboard that never runs dry.
+ *
+ * XDEMO S on the command line skips all that and uses unit 0 only.
  */
-static void keys_init(void)
+static void keys_init(uint8_t serial_only)
 {
-    uint8_t n, u;
+    uint8_t n, u, i;
     n = hb_ciocnt();
     nkunits = 0;
     kunits[nkunits++] = 0;
-    for (u = 1; u < n && nkunits < 8; u++)
-        if ((hb_ciodev(u) & 0xC0) == 0xC0)
+    if (serial_only)
+        return;
+    for (u = 1; u < n && nkunits < 8; u++) {
+        if ((hb_ciodev(u) & 0xC0) != 0xC0)
+            continue;
+        for (i = 0; i < 100 && hb_cist(u); i++)
+            hb_cin(u);
+        if (i < 100)
             kunits[nkunits++] = u;
+        else
+            con_puts("No answer from the keyboard card, using the serial keys.\r\n");
+    }
 }
 
 static int raw_key(void)
@@ -1786,12 +1801,12 @@ static const part_fn parts[NPARTS] = {
     part_blend, part_copper, part_blitter, part_pointer, part_sound
 };
 
-int main(void)
+int main(int argc, char **argv)
 {
     uint8_t p, r;
 
     con_puts("XDEMO: Xosera demo. Resetting the video card...\r\n");
-    keys_init();
+    keys_init(argc > 1 && (argv[1][0] == 'S' || argv[1][0] == 's'));
     if (!xos_reset()) {
         con_puts("The Xosera card did not answer after its reset.\r\n");
         con_puts("Check that it is at I/O $A0. Press reset if the screen stays blank.\r\n");
