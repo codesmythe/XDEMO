@@ -25,9 +25,9 @@ My setup is an SC722 Z180 at 18.432 MHz with RomWBW v3.7.0-dev.24, and Xosera v0
 
 I don't have the audio jack on my card yet, so I haven't heard part 9. If you have, let me know how it sounds.
 
-### Check jumper J10 first
+### If you also have a KEMOJO card
 
-On my machine I have to leave J10 (IEI/IEO) off the Xosera card. With it on, I got an endless stream of `BAD INT` as soon as the demo reset the card, and only the reset button would stop it. There's more on why at the bottom.
+Take JP4 off the KEMOJO. With JP4 on, and the J10 jumpers (IEI/IEO) on the Xosera card, I got an endless stream of `BAD INT` as soon as the demo reset the card, and only the reset button would stop it. Taking off either one fixes it. There's more on why at the bottom.
 
 ## Running it
 
@@ -96,7 +96,17 @@ The demo resets the card when it starts, because RomWBW uses the memory where th
 
 Resetting the card also sets the interrupt latch on it (U5), and that pulls /INT low. RomWBW doesn't know what to do with that and stops with `BAD INT`. So the demo turns interrupts off during the reset, then lets the Z80 acknowledge that one interrupt to clear the latch before going back to normal.
 
-The card only sees the acknowledge if IEI is high. With J10 on, IEI was low in my slot, so the latch never cleared. If yours is wired up so IEI is high there, you may be fine with J10 on.
+The card only sees the acknowledge if IEI (bus pin 38) is high, and that's where I got stuck for a while. While its interrupt is waiting, the Xosera card holds IEO (pin 39) low. That's normal, it tells the other cards to wait their turn. But JP4 on the KEMOJO connects pins 38 and 39 together, and my SC709 backplane passes both pins straight across all the slots. So the card's own IEO came right back in on its IEI, and it blocked itself from ever clearing the interrupt.
+
+This is what I got on my machine:
+
+| Xosera J10 | KEMOJO JP4 | Result |
+|---|---|---|
+| on | on | BAD INT |
+| on | off | fine |
+| off | on | fine |
+
+So it isn't a problem with either card. JP4 is there to pass the signal along on a backplane that chains IEO from one slot to IEI on the next. If your backplane just connects the pins straight across like mine, leave it off. Any other card that ties 38 and 39 together would do the same thing.
 
 ## Thanks
 
