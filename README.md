@@ -27,7 +27,24 @@ I don't have the audio jack on my card yet, so I haven't heard part 9. If you ha
 
 ### If you also have a KEMOJO card
 
-Take JP4 off the KEMOJO. With JP4 on, and the J10 jumpers (IEI/IEO) on the Xosera card, I got an endless stream of `BAD INT` as soon as the demo reset the card, and only the reset button would stop it. Taking off either one fixes it. There's more on why at the bottom.
+You need to take one jumper off before you run the demo if you have Rob's [KEMOJO](https://github.com/codesmythe/KEMOJO) keyboard card in the same machine. Take JP4 off the KEMOJO.
+
+These are the jumpers that matter:
+
+- **JP4 on the KEMOJO** (marked IEx BYPASS) connects bus pins 38 and 39 together. Those are IEI and IEO, the two signals cards use to take turns with interrupts. The KEMOJO doesn't use them itself, JP4 just passes the signal along for other cards.
+- **J10 on the Xosera card** is two jumpers that connect the card to those same two pins, one for IEI and one for IEO.
+
+Either one is fine by itself. With both on, the Xosera card's IEO signal goes through JP4 and comes right back in on its own IEI. The demo has to reset the Xosera card when it starts, and that sets off an interrupt on the card. With the two pins tied together the interrupt can't be cleared, so you get an endless stream of `BAD INT` and have to press the reset button.
+
+| Xosera J10 | KEMOJO JP4 | What I got |
+|---|---|---|
+| on | on | BAD INT |
+| on | off | works |
+| off | on | works |
+
+The demo doesn't need either jumper on, so you could take J10 off the Xosera card instead. I leave JP4 off because nothing in my machine uses it. Just don't mix up the two J10s. The KEMOJO has a J10 too, but that one picks its interrupt line and you can leave it alone.
+
+This is on an SC709 backplane with all of its jumpers on, so pins 38 and 39 go straight across to every slot. If you don't have a KEMOJO you shouldn't have to change anything, unless some other card ties those two pins together.
 
 ## Running it
 
@@ -98,17 +115,7 @@ The demo resets the card when it starts, because RomWBW uses the memory where th
 
 Resetting the card also sets the interrupt latch on it (U5), and that pulls /INT low. RomWBW doesn't know what to do with that and stops with `BAD INT`. So the demo turns interrupts off during the reset, then lets the Z80 acknowledge that one interrupt to clear the latch before going back to normal.
 
-The card only sees the acknowledge if IEI (bus pin 38) is high, and that's where I got stuck for a while. While its interrupt is waiting, the Xosera card holds IEO (pin 39) low. That's normal, it tells the other cards to wait their turn. But JP4 on the KEMOJO connects pins 38 and 39 together, and my SC709 backplane passes both pins straight across all the slots. So the card's own IEO came right back in on its IEI, and it blocked itself from ever clearing the interrupt.
-
-This is what I got on my machine:
-
-| Xosera J10 | KEMOJO JP4 | Result |
-|---|---|---|
-| on | on | BAD INT |
-| on | off | fine |
-| off | on | fine |
-
-So it isn't a problem with either card. JP4 is there to pass the signal along on a backplane that chains IEO from one slot to IEI on the next. If your backplane just connects the pins straight across like mine, leave it off. Any other card that ties 38 and 39 together would do the same thing.
+The card only sees the acknowledge if IEI (bus pin 38) is high. While its interrupt is waiting, the card holds IEO (pin 39) low. That's normal, it tells the other cards to wait their turn. But if something connects 38 and 39 together, like JP4 on the KEMOJO, the card pulls its own IEI low and can never clear the interrupt. That's why JP4 and J10 can't both be on.
 
 ## Thanks
 
