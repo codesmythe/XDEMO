@@ -2,7 +2,9 @@
 
 This is a CP/M program that shows off what the [Xosera](https://github.com/XarkLabs/Xosera) FPGA video card can do on an RCBus machine. It's for Rob Gowin's [XOSERA_RCBUS](https://github.com/codesmythe/XOSERA_RCBUS) card running under [RomWBW](https://github.com/wwarthen/RomWBW).
 
-![XDEMO's menu running on my RCBus machine](images/xdemo_menu.jpg)
+[![XDEMO's menu running on my RCBus machine](images/xdemo_menu.jpg)](https://youtu.be/GYdGZvS4LFY)
+
+Here's a [video of it running](https://youtu.be/GYdGZvS4LFY) on my machine.
 
 I built one of these cards for my Z180 system and wanted to see more out of it than a text console. There are nine parts, and each one shows a different piece of the card:
 
