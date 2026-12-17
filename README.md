@@ -27,11 +27,9 @@ I don't have the audio jack on my card yet, so I haven't heard part 9. If you ha
 
 ### If you also have a KEMOJO card
 
-You need to take one jumper off before you run the demo if you have Rob's [KEMOJO](https://github.com/codesmythe/KEMOJO) keyboard card in the same machine. Take JP4 off the KEMOJO.
+If you have Rob's [KEMOJO](https://github.com/codesmythe/KEMOJO) keyboard card in the same machine, there are a couple of jumpers you need to check before you run the demo. JP4 on the KEMOJO and J10 on the Xosera card can't both be on. The easy fix is to take JP4 off.
 
-These are the jumpers that matter:
-
-- **JP4 on the KEMOJO** (marked IEx BYPASS) connects bus pins 38 and 39 together. Those are IEI and IEO, the two signals cards use to take turns with interrupts. The KEMOJO doesn't use them itself, JP4 just passes the signal along for other cards.
+- **JP4 on the KEMOJO** (marked IEx BYPASS) connects bus pins 38 and 39 together. Those are IEI (interrupt enable in) and IEO (interrupt enable out), the two signals cards use to take turns with interrupts. The KEMOJO doesn't use them itself, JP4 just passes the signal along for other cards.
 - **J10 on the Xosera card** is two jumpers that connect the card to those same two pins, one for IEI and one for IEO.
 
 Either one is fine by itself. With both on, the Xosera card's IEO signal goes through JP4 and comes right back in on its own IEI. The demo has to reset the Xosera card when it starts, and that sets off an interrupt on the card. With the two pins tied together the interrupt can't be cleared, so you get an endless stream of `BAD INT` and have to press the reset button.
