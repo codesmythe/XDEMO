@@ -931,6 +931,7 @@ static void plasma_draw(uint16_t base)
 
 static uint8_t fcb[36];
 static uint8_t dma[128];
+static uint8_t g_pic_drive;         /* 0 default, else 1 = A:, 2 = B: ...  */
 
 static void pic_setup(void)
 {
@@ -961,6 +962,7 @@ static uint8_t pic_load(void)
     uint8_t i;
 
     memset(fcb, 0, sizeof(fcb));
+    fcb[0] = g_pic_drive;
     memcpy(fcb + 1, "PARROT  RAW", 11);
     if ((bdos(CPM_OPN, (int)fcb) & 0xFF) == 0xFF)
         return 0;
@@ -1035,7 +1037,7 @@ static uint8_t part_color(void)
         xr_setw(XR_PA_GFX_CTRL, GFX_BLANK);
         cap_setup();
         cap_part(2);
-        cap_step("PARROT.RAW is not on this drive. It comes with XDEMO, copy it over.");
+        cap_step("No PARROT.RAW on this drive. XDEMO C: reads it from drive C.");
         return wait_nav();
     }
     r = wait_nav();
@@ -2065,17 +2067,29 @@ static const part_fn parts[NPARTS] = {
 
 int main(int argc, char **argv)
 {
-    uint8_t p, r, i, serial_only;
+    uint8_t p, r, i, d, serial_only;
     const char *o;
 
     serial_only = 0;
-    for (i = 1; i < (uint8_t)argc; i++)
-        for (o = argv[i]; *o; o++) {
+    g_attract = 0;
+    g_pic_drive = 0;                /* 0 means the drive you are logged into */
+    for (i = 1; i < (uint8_t)argc; i++) {
+        o = argv[i];
+        if (o[0] && o[1] == ':' && !o[2]) {
+            d = (uint8_t)o[0];
+            if (d >= 'a')
+                d -= 32;
+            if (d >= 'A' && d <= 'P')
+                g_pic_drive = d - 'A' + 1;
+            continue;
+        }
+        for (; *o; o++) {
             if (*o == 'S' || *o == 's')
                 serial_only = 1;
             if (*o == 'A' || *o == 'a')
                 g_attract = 1;
         }
+    }
 
     con_puts("XDEMO: Xosera demo. Resetting the video card...\r\n");
     if (g_attract)

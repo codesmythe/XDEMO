@@ -63,6 +63,8 @@ The keys work from the serial terminal or from a keyboard on the machine, no mat
 
 `XDEMO A` runs it in attract mode, where it steps along on its own about every 12 seconds and wraps round at the end. That's the one to use if you want to leave it running on a table at a club meeting. The keys all still work, and it goes back to stepping along once you leave it alone again.
 
+The last step of part 2 reads `PARROT.RAW` off the disk. It looks on the drive you are logged into, so if the picture lives somewhere else, name that drive: `XDEMO C:` reads it from C. You can give the drive and the letters together, like `XDEMO C: A`.
+
 If you only want it to listen to the serial terminal, type `XDEMO S`. That helps if your keyboard card is missing or not working, since RomWBW can see that as a key that's always held down. The demo checks for that on its own when it starts, but this way it doesn't look at the keyboard at all.
 
 ## Getting it onto your machine
