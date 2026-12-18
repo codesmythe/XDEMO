@@ -956,16 +956,43 @@ static void pic_setup(void)
     XR_NEXT(0);
 }
 
+static uint8_t pic_open(uint8_t drive)
+{
+    memset(fcb, 0, sizeof(fcb));
+    fcb[0] = drive;
+    memcpy(fcb + 1, "PARROT  RAW", 11);
+    return ((bdos(CPM_OPN, (int)fcb) & 0xFF) != 0xFF);
+}
+
+/*
+ * Find the picture. The drive you are logged into first, then any other
+ * drive in use, so running C:XDEMO picks up a picture sitting next to it
+ * on C:. Only drives that are already in use are tried, because asking a
+ * drive that is not there stops CP/M with its own error message. Name a
+ * drive on the command line and that is the only one looked at.
+ */
+static uint8_t pic_find(void)
+{
+    uint16_t vec;
+    uint8_t d;
+
+    if (pic_open(g_pic_drive))
+        return 1;
+    if (g_pic_drive)
+        return 0;
+    vec = (uint16_t)bdos(CPM_ILOG, 0);
+    for (d = 1; d <= 16; d++)
+        if ((vec >> (d - 1)) & 1)
+            if (pic_open(d))
+                return 1;
+    return 0;
+}
+
 static uint8_t pic_load(void)
 {
     uint16_t rec;
     uint8_t i;
 
-    memset(fcb, 0, sizeof(fcb));
-    fcb[0] = g_pic_drive;
-    memcpy(fcb + 1, "PARROT  RAW", 11);
-    if ((bdos(CPM_OPN, (int)fcb) & 0xFF) == 0xFF)
-        return 0;
     blit_done();
     XM_SET(XM_WR_INCR, 1);
     for (rec = 0; rec < PIC_RECS; rec++) {
@@ -1032,14 +1059,12 @@ static uint8_t part_color(void)
 
     cap_bar(26, 0, "");
     cap_step("A full color picture off the disk: 4096 colors, both playfields at once.");
-    pic_setup();
-    if (!pic_load()) {
-        xr_setw(XR_PA_GFX_CTRL, GFX_BLANK);
-        cap_setup();
-        cap_part(2);
-        cap_step("No PARROT.RAW on this drive. XDEMO C: reads it from drive C.");
+    if (!pic_find()) {
+        cap_step("No PARROT.RAW on any drive in use. XDEMO C: reads it from drive C.");
         return wait_nav();
     }
+    pic_setup();
+    pic_load();
     r = wait_nav();
     cap_setup();
     cap_part(2);

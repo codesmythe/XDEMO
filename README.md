@@ -63,7 +63,7 @@ The keys work from the serial terminal or from a keyboard on the machine, no mat
 
 `XDEMO A` runs it in attract mode, where it steps along on its own about every 12 seconds and wraps round at the end. That's the one to use if you want to leave it running on a table at a club meeting. The keys all still work, and it goes back to stepping along once you leave it alone again.
 
-The last step of part 2 reads `PARROT.RAW` off the disk. It looks on the drive you are logged into, so if the picture lives somewhere else, name that drive: `XDEMO C:` reads it from C. You can give the drive and the letters together, like `XDEMO C: A`.
+The last step of part 2 reads `PARROT.RAW` off the disk. It looks on the drive you are logged into first, then on any other drive in use, so if you keep the picture next to `XDEMO.COM` on C: and run `C:XDEMO`, it finds it. To point it at one drive and no other, name it: `XDEMO C:`. You can give the drive and the letters together, like `XDEMO C: A`.
 
 If you only want it to listen to the serial terminal, type `XDEMO S`. That helps if your keyboard card is missing or not working, since RomWBW can see that as a key that's always held down. The demo checks for that on its own when it starts, but this way it doesn't look at the keyboard at all.
 
@@ -114,7 +114,7 @@ If your card isn't at A0, change `XOS_BASE` in both `xosera.h` and `xlow.asm` be
 - `xosera.h` has the Xosera registers and copper macros. It should be handy if you want to write something of your own.
 - `xlow.asm` has the fast video RAM writes, the RomWBW calls and the interrupt fix
 - `tables.h` has the sine table and note pitches, made by `make-tables.py`
-- `parrot_320x240_RG8B4.raw` is the picture for the last step of part 2. Copy it onto your CP/M disk as `PARROT.RAW`, on the drive you are logged into when you run XDEMO. Leave it off and that step just says so and moves on.
+- `parrot_320x240_RG8B4.raw` is the picture for the last step of part 2. Copy it onto your CP/M disk as `PARROT.RAW`, next to `XDEMO.COM` or on the drive you are logged into. Leave it off and that step just says so and moves on.
 
 ## About that interrupt
 
