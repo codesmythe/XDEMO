@@ -25,9 +25,9 @@ I built one of these cards for my Z180 system and wanted to see more out of it t
 - A VGA monitor
 - An amp or powered speakers on the audio jack if you want to hear part 9
 
-My setup is an SC722 Z180 at 18.432 MHz with RomWBW v3.7.0-dev.24, and Xosera v0.40 (git 088eca8) on the card. That's the only machine I've run it on. A Z80 should work but I don't have one to try. It won't work on a Z280.
+My setup is an SC722 Z180 at 18.432 MHz with RomWBW v3.7.0-dev.24, and Xosera v0.40 (git 088eca8) on the card. That's the only machine I've run it on, but Rob Gowin has run it on a Z80 system too. It won't work on a Z280.
 
-I don't have the audio jack on my card yet, so I haven't heard part 9. If you have, let me know how it sounds.
+I don't have the audio jack on my card yet, so I haven't heard part 9 myself. Rob Gowin recorded [a video of part 9 with the sound](https://www.youtube.com/watch?v=hdQeX4EMuvk).
 
 ### If you also have a KEMOJO card
 

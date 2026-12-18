@@ -1284,8 +1284,8 @@ static uint8_t part_tiles(void)
 
 static void pb_label(uint16_t y, const char *s)
 {
-    vfill(PB_BASE + y * 80, 79, 9, 0, 0x6666);
-    bm4_text(PB_BASE, 80, 8, y + 1, 15, 0xFF, s);
+    vfill(PB_BASE + y * 160, 159, 9, 0, 0x6666);
+    bm4_text(PB_BASE, 160, 8, y + 1, 15, 0xFF, s);
 }
 
 static uint8_t part_blend(void)
@@ -1300,7 +1300,9 @@ static uint8_t part_blend(void)
     pa_set(GFX_BITMAP | GFX_8BPP | GFX_H4 | GFX_V4, 0, 0x0000, 80);
     plasma_draw(0x0000);
 
-    /* playfield B: 320 x 240, 16 colors, panels of different alpha */
+    /* playfield B: 640 x 240, 16 colors, panels of different alpha.
+     * Full width, so the labels come out 8x16 like the captions in the
+     * other parts. At 320 they were 16x16 and the title ran off the end. */
     xr_addr(XR_COLOR_B_ADDR);
     XR_NEXT(0x0000);                /* 0 see-through           */
     XR_NEXT(0xFF00);                /* 1 red, alpha 15         */
@@ -1314,20 +1316,20 @@ static uint8_t part_blend(void)
     XR_NEXT(0xFFFF);                /* 15 solid white          */
 
     xr_addr(XR_PB_GFX_CTRL);
-    XR_NEXT(GFX_BITMAP | GFX_4BPP | GFX_H2 | GFX_V2);
+    XR_NEXT(GFX_BITMAP | GFX_4BPP | GFX_V2);
     XR_NEXT(0);
     XR_NEXT(PB_BASE);
-    XR_NEXT(80);
+    XR_NEXT(160);
     XR_NEXT(0);
     XR_NEXT(0);
     XR_NEXT(0);
-    vfill(PB_BASE, 80 * 240 - 1, 0, 0, 0);
+    vfill(PB_BASE, 159, 239, 0, 0);
     for (i = 0; i < 4; i++) {
-        vfill(PB_BASE + 50 * 80 + 4 + i * 19, 15, 99, 64, (uint16_t)(i + 1) * 0x1111);
-        bm4_text(PB_BASE, 80, 16 + i * 76 + 16, 154, 15, 0xFF, pct[i]);
+        vfill(PB_BASE + 50 * 160 + 8 + i * 38, 31, 99, 128, (uint16_t)(i + 1) * 0x1111);
+        bm4_text(PB_BASE, 160, 80 + i * 152, 154, 15, 0xFF, pct[i]);
     }
-    vfill(PB_BASE + 175 * 80, 79, 29, 0, 0x5555);
-    bm4_text(PB_BASE, 80, 132, 186, 15, 0xFF, "fading");
+    vfill(PB_BASE + 175 * 160, 159, 29, 0, 0x5555);
+    bm4_text(PB_BASE, 160, 296, 186, 15, 0xFF, "fading");
     pb_label(4, "Part 5 of 9:  Two playfields and blending");
 
     t = 0;
@@ -1348,11 +1350,11 @@ static uint8_t part_blend(void)
             pal_cycle(t);
             xr_setw(XR_COLOR_B_ADDR + 5, ((uint16_t)a << 12) | 0x0FFF);
             if (step == 2) {
-                dx = sintab[t] / 4;
+                dx = sintab[t] / 2;
                 dy = sintab[(uint8_t)(t * 2)] / 9;
                 dxw = (dx + 3) >> 2;
-                xr_setw(XR_PB_DISP_ADDR, PB_BASE - dy * 80 - dxw);
-                xr_setw(XR_PB_H_SCROLL, (uint16_t)(dxw * 4 - dx) * 2);
+                xr_setw(XR_PB_DISP_ADDR, PB_BASE - dy * 160 - dxw);
+                xr_setw(XR_PB_H_SCROLL, (uint16_t)(dxw * 4 - dx));
             }
             t += 1;
             r = nav();
@@ -1644,7 +1646,7 @@ static const char * const wave_name[4] = {
     "Channel 0: square wave, bass",
     "Channel 1: triangle wave, chord, left",
     "Channel 2: sawtooth wave, chord, right",
-    "Channel 3: sine wave, tune, moves left and right"
+    "Channel 3: sine wave, tune, panning"
 };
 static const char * const note_name[12] = {
     "C ", "C#", "D ", "D#", "E ", "F ", "F#", "G ", "G#", "A ", "A#", "B "
