@@ -909,6 +909,74 @@ static void plasma_draw(uint16_t base)
     }
 }
 
+/*
+ * Part 2, last step: a full color picture read off the disk.
+ *
+ * Playfield A is 8 bits a pixel and carries red and green, playfield B is
+ * 4 bits and carries blue, and the card adds the two together, so the screen
+ * shows 4096 colors at once. The two are interleaved line by line in the
+ * file: 160 words of red and green, then 80 words of blue, so both
+ * playfields step 240 words a line and the blue one starts 160 words in. That needs 115,200 bytes, far more than fits
+ * inside a 60K program, so the file goes to the card a record at a time as
+ * it is read and you watch it paint in. PARROT.RAW is Xark's test picture
+ * from the Xosera repository, 320 x 240 in his RG8B4 layout.
+ *
+ * The write address is set again for every record. Nothing should touch the
+ * card while the disk is being read, but if the console is on the screen,
+ * RomWBW might, and then a single lost address would skew the rest.
+ */
+#define PIC_STRIDE 240              /* 160 words of A then 80 of B, a line */
+#define PIC_B_BASE 160              /* where the blue starts on each line   */
+#define PIC_RECS   900              /* 900 x 128 bytes = 115,200            */
+
+static uint8_t fcb[36];
+static uint8_t dma[128];
+
+static void pic_setup(void)
+{
+    uint16_t i;
+    /* Alpha 1000 in color A means: all of A, and add B on top of it. */
+    xr_addr(XR_COLOR_A_ADDR);
+    for (i = 0; i < 256; i++)
+        XR_NEXT(0x8000 | ((i & 0xF0) << 4) | ((i & 0x0F) << 4));
+    xr_addr(XR_COLOR_B_ADDR);
+    for (i = 0; i < 16; i++)
+        XR_NEXT(0xF000 | i);
+    vfill(0x0000, PIC_STRIDE * 240 - 1, 0, 0, 0);
+    blit_done();
+    pa_set(GFX_BITMAP | GFX_8BPP | GFX_H2 | GFX_V2, 0, 0x0000, PIC_STRIDE);
+    xr_addr(XR_PB_GFX_CTRL);
+    XR_NEXT(GFX_BITMAP | GFX_4BPP | GFX_H2 | GFX_V2);
+    XR_NEXT(0);
+    XR_NEXT(PIC_B_BASE);
+    XR_NEXT(PIC_STRIDE);
+    XR_NEXT(0);
+    XR_NEXT(0);
+    XR_NEXT(0);
+}
+
+static uint8_t pic_load(void)
+{
+    uint16_t rec;
+    uint8_t i;
+
+    memset(fcb, 0, sizeof(fcb));
+    memcpy(fcb + 1, "PARROT  RAW", 11);
+    if ((bdos(CPM_OPN, (int)fcb) & 0xFF) == 0xFF)
+        return 0;
+    blit_done();
+    XM_SET(XM_WR_INCR, 1);
+    for (rec = 0; rec < PIC_RECS; rec++) {
+        bdos(CPM_SDMA, (int)dma);
+        if ((bdos(CPM_READ, (int)fcb) & 0xFF) != 0)
+            return 0;               /* short file: show what arrived */
+        vaddr(rec * 64);
+        for (i = 0; i < 128; i += 2)
+            VPUT(((uint16_t)dma[i] << 8) | dma[i + 1]);
+    }
+    return 1;
+}
+
 static uint8_t part_color(void)
 {
     uint8_t r, cb, t;
@@ -954,9 +1022,26 @@ static uint8_t part_color(void)
         pal_cycle(t);
         t += 2;
         r = nav();
+        if (r == NAV_NEXT)
+            break;
         if (r)
             return r;
     }
+
+    cap_bar(26, 0, "");
+    cap_step("A full color picture off the disk: 4096 colors, both playfields at once.");
+    pic_setup();
+    if (!pic_load()) {
+        xr_setw(XR_PA_GFX_CTRL, GFX_BLANK);
+        cap_setup();
+        cap_part(2);
+        cap_step("PARROT.RAW is not on this drive. It comes with XDEMO, copy it over.");
+        return wait_nav();
+    }
+    r = wait_nav();
+    cap_setup();
+    cap_part(2);
+    return r;
 }
 
 /*

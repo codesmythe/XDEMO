@@ -9,7 +9,7 @@ Here's a [video of it running](https://youtu.be/GYdGZvS4LFY) on my machine.
 I built one of these cards for my Z180 system and wanted to see more out of it than a text console. There are nine parts, and each one shows a different piece of the card:
 
 1. Text modes and the four built-in fonts
-2. 256 colors at once, plus color cycling
+2. 256 colors at once, color cycling, and a full color picture off the disk
 3. Lines, circles, a turning wireframe Shuttle and 640x480 bitmaps
 4. Tiles, smooth scrolling and scaling
 5. Two playfields with blending
@@ -112,6 +112,7 @@ If your card isn't at A0, change `XOS_BASE` in both `xosera.h` and `xlow.asm` be
 - `xosera.h` has the Xosera registers and copper macros. It should be handy if you want to write something of your own.
 - `xlow.asm` has the fast video RAM writes, the RomWBW calls and the interrupt fix
 - `tables.h` has the sine table and note pitches, made by `make-tables.py`
+- `parrot_320x240_RG8B4.raw` is the picture for the last step of part 2. Copy it onto your CP/M disk as `PARROT.RAW`, on the drive you are logged into when you run XDEMO. Leave it off and that step just says so and moves on.
 
 ## About that interrupt
 
@@ -120,6 +121,16 @@ The demo resets the card when it starts, because RomWBW uses the memory where th
 Resetting the card also sets the interrupt latch on it (U5), and that pulls /INT low. RomWBW doesn't know what to do with that and stops with `BAD INT`. So the demo turns interrupts off during the reset, then lets the Z80 acknowledge that one interrupt to clear the latch before going back to normal.
 
 The card only sees the acknowledge if IEI (bus pin 38) is high. While its interrupt is waiting, the card holds IEO (pin 39) low. That's normal, it tells the other cards to wait their turn. But if something connects 38 and 39 together, like JP4 on the KEMOJO, the card pulls its own IEI low and can never clear the interrupt. That's why JP4 and J10 can't both be on.
+
+## How the picture works
+
+The last step of part 2 puts 4096 colors on screen at once, which the card can't do from one playfield. Playfield A runs at 8 bits a pixel and its palette is set up so the top nibble of each byte is red and the bottom nibble is green. Playfield B runs at 4 bits a pixel and holds blue. Setting the alpha in the A palette to 1000 tells the card to take all of A and add B on top, so what you see is red, green and blue at 4 bits each.
+
+The file stores both playfields together, line by line: 160 words of red and green, then 80 words of blue. So both playfields have a line length of 240 words, A starts at 0 and B starts 160 words in. That's 115,200 bytes, way past what fits in a 60K program, so it is read a record at a time straight into video memory and you watch it paint in.
+
+## A note on how this was written
+
+Most of the code here was written with AI assistance (Claude). I directed the work and tested all of it on real hardware, but if you plan to reuse any of it, that's worth knowing.
 
 ## Thanks
 
