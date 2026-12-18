@@ -10,7 +10,7 @@ I built one of these cards for my Z180 system and wanted to see more out of it t
 
 1. Text modes and the four built-in fonts
 2. 256 colors at once, color cycling, and a full color picture off the disk
-3. Lines, circles, a turning wireframe Shuttle and 640x480 bitmaps
+3. Lines, circles, a turning wireframe Shuttle and cube, and 640x480 bitmaps
 4. Tiles, smooth scrolling and scaling
 5. Two playfields with blending
 6. The copper (raster bars, and a wavy screen at the end)

@@ -522,17 +522,37 @@ static void cap_clear(void)
     blit_done();
 }
 
+/* Playfield A register block, 0x10 to 0x16. */
+static void pa_set(uint16_t gfx, uint16_t tile, uint16_t disp, uint16_t ll)
+{
+    xr_addr(XR_PA_GFX_CTRL);
+    XR_NEXT(gfx);
+    XR_NEXT(tile);
+    XR_NEXT(disp);
+    XR_NEXT(ll);
+    XR_NEXT(0);
+    XR_NEXT(0);
+    XR_NEXT(0);
+}
+
+/* Playfield B register block, 0x18 to 0x1E. Same order as playfield A. */
+static void pb_set(uint16_t gfx, uint16_t tile, uint16_t disp, uint16_t ll)
+{
+    xr_addr(XR_PB_GFX_CTRL);
+    XR_NEXT(gfx);
+    XR_NEXT(tile);
+    XR_NEXT(disp);
+    XR_NEXT(ll);
+    XR_NEXT(0);
+    XR_NEXT(0);
+    XR_NEXT(0);
+}
+
 /* Playfield B as an 80 x 30 text overlay using the 8x16 font. */
 static void cap_setup(void)
 {
-    xr_addr(XR_PB_GFX_CTRL);
-    XR_NEXT(GFX_1BPP);
-    XR_NEXT(FONT_ST_8X16 | 15);     /* font in tile memory, map in VRAM */
-    XR_NEXT(CAP_MAP);
-    XR_NEXT(80);
-    XR_NEXT(0);
-    XR_NEXT(0);
-    XR_NEXT(0);
+    /* font in tile memory, map in VRAM */
+    pb_set(GFX_1BPP, FONT_ST_8X16 | 15, CAP_MAP, 80);
     cap_clear();
 }
 
@@ -641,19 +661,6 @@ static void video_reset(void)
     pal_default();
     vfill(0x0000, 0xEFFF, 0, 0, 0);
     cap_setup();
-}
-
-/* Playfield A register block, 0x10 to 0x16. */
-static void pa_set(uint16_t gfx, uint16_t tile, uint16_t disp, uint16_t ll)
-{
-    xr_addr(XR_PA_GFX_CTRL);
-    XR_NEXT(gfx);
-    XR_NEXT(tile);
-    XR_NEXT(disp);
-    XR_NEXT(ll);
-    XR_NEXT(0);
-    XR_NEXT(0);
-    XR_NEXT(0);
 }
 
 /*
@@ -946,14 +953,7 @@ static void pic_setup(void)
     vfill(0x0000, PIC_STRIDE * 240 - 1, 0, 0, 0);
     blit_done();
     pa_set(GFX_BITMAP | GFX_8BPP | GFX_H2 | GFX_V2, 0, 0x0000, PIC_STRIDE);
-    xr_addr(XR_PB_GFX_CTRL);
-    XR_NEXT(GFX_BITMAP | GFX_4BPP | GFX_H2 | GFX_V2);
-    XR_NEXT(0);
-    XR_NEXT(PIC_B_BASE);
-    XR_NEXT(PIC_STRIDE);
-    XR_NEXT(0);
-    XR_NEXT(0);
-    XR_NEXT(0);
+    pb_set(GFX_BITMAP | GFX_4BPP | GFX_H2 | GFX_V2, 0, PIC_B_BASE, PIC_STRIDE);
 }
 
 static uint8_t pic_open(uint8_t drive)
@@ -1074,8 +1074,6 @@ static uint8_t part_color(void)
 /*
  * Part 3: bitmaps and pixel addressing
  */
-static uint16_t g_pc;               /* color word for plot() */
-
 static void pix_setup(uint16_t base, uint16_t width_words)
 {
     XM_SET(XM_PIXEL_X, base);
@@ -1084,14 +1082,15 @@ static void pix_setup(uint16_t base, uint16_t width_words)
     XM_SYS_CTRL_L = 0x0F;
 }
 
-static void plot(int x, int y)
+/* c is a color word: the same nibble four times over, one for each pixel. */
+static void plot(int x, int y, uint16_t c)
 {
     XM_SET(XM_PIXEL_X, x);
     XM_SET(XM_PIXEL_Y, y);
-    VPUT(g_pc);
+    VPUT(c);
 }
 
-static void draw_line(int x0, int y0, int x1, int y1)
+static void draw_line(int x0, int y0, int x1, int y1, uint16_t c)
 {
     int dx, dy, sx, sy, err, e2;
     dx = x1 > x0 ? x1 - x0 : x0 - x1;
@@ -1100,7 +1099,7 @@ static void draw_line(int x0, int y0, int x1, int y1)
     sy = y0 < y1 ? 1 : -1;
     err = dx + dy;
     for (;;) {
-        plot(x0, y0);
+        plot(x0, y0, c);
         if (x0 == x1 && y0 == y1)
             break;
         e2 = err * 2;
@@ -1115,14 +1114,14 @@ static void draw_line(int x0, int y0, int x1, int y1)
     }
 }
 
-static void circle(int cx, int cy, int r)
+static void circle(int cx, int cy, int r, uint16_t c)
 {
     int x = r, y = 0, err = 1 - r;
     while (x >= y) {
-        plot(cx + x, cy + y); plot(cx - x, cy + y);
-        plot(cx + x, cy - y); plot(cx - x, cy - y);
-        plot(cx + y, cy + x); plot(cx - y, cy + x);
-        plot(cx + y, cy - x); plot(cx - y, cy - x);
+        plot(cx + x, cy + y, c); plot(cx - x, cy + y, c);
+        plot(cx + x, cy - y, c); plot(cx - x, cy - y, c);
+        plot(cx + y, cy + x, c); plot(cx - y, cy + x, c);
+        plot(cx + y, cy - x, c); plot(cx - y, cy - x, c);
         y++;
         if (err < 0) {
             err += 2 * y + 1;
@@ -1138,6 +1137,18 @@ static void circle(int cx, int cy, int r)
  * point numbers. sintab is a quarter turn short of a cosine, so the same
  * table does both.
  */
+/* A plain cube, for something with straight edges next to the orbiter. */
+static const int8_t cube_v[24] = {
+     -34, -34, -34,   34, -34, -34,   34,  34, -34,  -34,  34, -34,
+     -34, -34,  34,   34, -34,  34,   34,  34,  34,  -34,  34,  34,
+};
+static const uint8_t cube_e[24] = {
+    0,1, 1,2, 2,3, 3,0, 4,5, 5,6, 6,7, 7,4, 0,4, 1,5, 2,6, 3,7,
+};
+static const uint8_t cube_c[12] = {
+    14,14,14,14, 12,12,12,12, 15,15,15,15
+};
+
 /*
  * The Shuttle orbiter, to turn on screen. It started life as NASA's own
  * public domain model (the NASA-3D-Resources collection). The surface was welded
@@ -1220,14 +1231,14 @@ static void shape_draw(const int8_t *v, uint8_t nv, const uint8_t *e,
         py[i] = 124 + ((y1 * k) >> 7);
     }
     for (i = 0; i < ne; i++) {
-        g_pc = (uint16_t)c[i] * 0x1111;
-        draw_line(px[e[i * 2]], py[e[i * 2]], px[e[i * 2 + 1]], py[e[i * 2 + 1]]);
+        draw_line(px[e[i * 2]], py[e[i * 2]], px[e[i * 2 + 1]], py[e[i * 2 + 1]],
+                  (uint16_t)c[i] * 0x1111);
     }
 }
 
 static uint8_t part_pixels(void)
 {
-    uint8_t r, n, back, ay, ax;
+    uint8_t r, n, back, ay, ax, sh;
     uint16_t x, y, w, bits;
     int cx, cy, rad;
 
@@ -1237,8 +1248,8 @@ static uint8_t part_pixels(void)
     pix_setup(0x0000, 80);
     n = 0;
     for (;;) {
-        g_pc = (1 + rnd() % 15) * 0x1111;
-        draw_line(rnd() % 320, 8 + rnd() % 224, rnd() % 320, 8 + rnd() % 224);
+        draw_line(rnd() % 320, 8 + rnd() % 224, rnd() % 320, 8 + rnd() % 224,
+                  (uint16_t)(1 + rnd() % 15) * 0x1111);
         if (++n == 200) {
             n = 0;
             XM_SYS_CTRL_L = 0x0F;
@@ -1263,8 +1274,7 @@ static uint8_t part_pixels(void)
         cx = 40 + rnd() % 240;
         cy = 48 + rnd() % 144;
         for (rad = 4 + rnd() % 30; rad > 2; rad -= 3) {
-            g_pc = (1 + rnd() % 15) * 0x1111;
-            circle(cx, cy, rad);
+            circle(cx, cy, rad, (uint16_t)(1 + rnd() % 15) * 0x1111);
         }
         if (++n == 40) {
             n = 0;
@@ -1282,26 +1292,34 @@ static uint8_t part_pixels(void)
     }
     XM_SYS_CTRL_L = 0x0F;
 
-    cap_step("The Shuttle orbiter from a NASA model, turned in software, drawn line by line.");
+    cap_step("A Shuttle orbiter from a NASA model and a cube, turned in software.");
     vfill(BUF0, 80 * 240 - 1, 0, 0, 0);
     vfill(BUF1, 80 * 240 - 1, 0, 0, 0);
     blit_done();
     back = 0;
     ay = 0;
     ax = 0;
+    sh = 0;
     n = 0;
     for (;;) {
         w = back ? BUF1 : BUF0;         /* draw in the one not on show */
         vfill(w, 80 * 240 - 1, 0, 0, 0);
         blit_done();
         pix_setup(w, 80);
-        shape_draw(shut_v, 96, shut_e, shut_c, 66, ay, ax);
+        if (sh)
+            shape_draw(cube_v, 8, cube_e, cube_c, 12, ay, ax);
+        else
+            shape_draw(shut_v, 96, shut_e, shut_c, 66, ay, ax);
         XM_SYS_CTRL_L = 0x0F;
         wait_vblank();
         xr_setw(XR_PA_DISP_ADDR, w);
         back ^= 1;
         ay += 3;
         ax += 2;
+        if (++n == 100) {
+            n = 0;
+            sh = !sh;
+        }
         r = nav();
         if (r == NAV_NEXT)
             break;
@@ -1588,14 +1606,7 @@ static uint8_t part_blend(void)
         XR_NEXT(0);
     XR_NEXT(0xFFFF);                /* 15 solid white          */
 
-    xr_addr(XR_PB_GFX_CTRL);
-    XR_NEXT(GFX_BITMAP | GFX_4BPP | GFX_V2);
-    XR_NEXT(0);
-    XR_NEXT(PB_BASE);
-    XR_NEXT(160);
-    XR_NEXT(0);
-    XR_NEXT(0);
-    XR_NEXT(0);
+    pb_set(GFX_BITMAP | GFX_4BPP | GFX_V2, 0, PB_BASE, 160);
     vfill(PB_BASE, 159, 239, 0, 0);
     for (i = 0; i < 4; i++) {
         vfill(PB_BASE + 50 * 160 + 8 + i * 38, 31, 99, 128, (uint16_t)(i + 1) * 0x1111);
