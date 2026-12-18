@@ -13,7 +13,7 @@ I built one of these cards for my Z180 system and wanted to see more out of it t
 3. Lines, circles and 640x480 bitmaps
 4. Tiles, smooth scrolling and scaling
 5. Two playfields with blending
-6. The copper (raster bars, of course)
+6. The copper (raster bars, and a wavy screen at the end)
 7. The blitter, with 12 bouncing balls
 8. The pointer sprite
 9. Four channel sound
@@ -60,6 +60,8 @@ This is on an SC709 backplane with all of its jumpers on, so pins 38 and 39 go s
 | Esc | Quit |
 
 The keys work from the serial terminal or from a keyboard on the machine, no matter which one is your console.
+
+`XDEMO A` runs it in attract mode, where it steps along on its own about every 12 seconds and wraps round at the end. That's the one to use if you want to leave it running on a table at a club meeting. The keys all still work, and it goes back to stepping along once you leave it alone again.
 
 If you only want it to listen to the serial terminal, type `XDEMO S`. That helps if your keyboard card is missing or not working, since RomWBW can see that as a key that's always held down. The demo checks for that on its own when it starts, but this way it doesn't look at the keyboard at all.
 
@@ -121,7 +123,7 @@ The card only sees the acknowledge if IEI (bus pin 38) is high. While its interr
 
 ## Thanks
 
-- Xark for [Xosera](https://github.com/XarkLabs/Xosera). The register names and copper macros in `xosera.h` come from there.
+- Xark for [Xosera](https://github.com/XarkLabs/Xosera). The register names and copper macros in `xosera.h` come from there, and `parrot_320x240_RG8B4.raw` is from the Xosera test data, under the same MIT license.
 - Rob Gowin for the [XOSERA_RCBUS](https://github.com/codesmythe/XOSERA_RCBUS) card
 - Wayne Warthen for [RomWBW](https://github.com/wwarthen/RomWBW)
 

@@ -34,6 +34,8 @@
 
 #define ATTR(bg, fg) ((uint8_t)(((bg) << 4) | (fg)))
 
+#define ATTRACT_SECS 12             /* seconds a step holds in attract mode */
+
 static uint8_t  font8[2048];        /* 8x8 ST font, 8 bytes per glyph */
 static char     info_text[128];     /* build text from copper memory  */
 static uint16_t feature;            /* XM_FEATURE                      */
@@ -41,6 +43,10 @@ static uint8_t  kunits[8];          /* HBIOS units polled for keys     */
 static uint8_t  nkunits;
 static uint8_t  g_key;              /* last key read by nav()          */
 static uint8_t  g_jump;             /* part number for NAV_JUMP        */
+static uint8_t  g_attract;          /* 1 = step along with no keys     */
+static uint16_t g_at_last;          /* timer at the last look          */
+static uint16_t g_at_acc;           /* ticks since the last whole second */
+static uint8_t  g_at_secs;          /* whole seconds with no key       */
 static uint16_t rnd_state = 0xACE1;
 static uint16_t rainbow[256];       /* 256 hues, full brightness       */
 static uint16_t pal_buf[512];       /* doubled palette for cycling     */
@@ -346,12 +352,42 @@ static uint8_t get_key(void)
     return 0;
 }
 
+/*
+ * Attract mode. The card's timer counts tenths of a millisecond, so 16 bits
+ * of it run out after 6.5 seconds. Count the seconds as they go by instead.
+ */
+static void attract_clear(void)
+{
+    g_at_last = xm_timer();
+    g_at_acc = 0;
+    g_at_secs = 0;
+}
+
+static uint8_t attract_due(void)
+{
+    uint16_t now = xm_timer();
+    g_at_acc += (uint16_t)(now - g_at_last);
+    g_at_last = now;
+    while (g_at_acc >= 10000) {
+        g_at_acc -= 10000;
+        g_at_secs++;
+    }
+    if (g_at_secs < ATTRACT_SECS)
+        return 0;
+    attract_clear();
+    return 1;
+}
+
 static uint8_t nav(void)
 {
     uint8_t k = get_key();
     g_key = k;
-    if (!k)
+    if (!k) {
+        if (g_attract && attract_due())
+            return NAV_NEXT;
         return NAV_NONE;
+    }
+    attract_clear();
     if (k == ' ' || k == 13 || k == 10 || k == 'n' || k == 'N')
         return NAV_NEXT;
     if (k == K_ESC || k == 'q' || k == 'Q' || k == 3)
@@ -1392,11 +1428,23 @@ static uint8_t part_copper(void)
     copper_start();
 
     t = 0;
-    for (step = 0; step < 2; step++) {
-        if (step == 0)
+    for (step = 0; step < 3; step++) {
+        if (step == 0) {
             cap_step("The copper sets the background color on every second line. The CPU moves the bars.");
-        else
+        } else if (step == 1) {
             cap_step("Now it also sets the color of the letters, line by line.");
+        } else {
+            /* Point the second table at the fine scroll register instead of
+             * a color, so every line gets its own sideways shift. Put a flat
+             * 16 in the table first, or one frame of color values lands in
+             * the scroll register. Word 7 of the copper list is the address
+             * that COP_MOVM writes to. */
+            for (j = 0; j < CT_N; j++)
+                ctab_b[j] = 16;
+            copper_push();
+            xr_setw(XR_COPPER_ADDR + 7, XR_PB_H_SCROLL);
+            cap_step("The same list, but now it shifts each line sideways and the text waves.");
+        }
         for (;;) {
             memcpy(ctab_a, bg, sizeof(bg));
             for (k = 0; k < 4; k++) {
@@ -1404,8 +1452,12 @@ static uint8_t part_copper(void)
                 for (j = 0; j < 24; j++)
                     ctab_a[pos + j] = barc[k][j];
             }
-            if (step == 1)
+            if (step == 1) {
                 ctab_rainbow_b(t * 3, 0xC000);
+            } else if (step == 2) {
+                for (j = 0; j < CT_N; j++)
+                    ctab_b[j] = 16 + sintab[(uint8_t)(j * 3 + t * 5)] / 10;
+            }
             copper_push();
             t++;
             r = nav();
@@ -1805,10 +1857,22 @@ static const part_fn parts[NPARTS] = {
 
 int main(int argc, char **argv)
 {
-    uint8_t p, r;
+    uint8_t p, r, i, serial_only;
+    const char *o;
+
+    serial_only = 0;
+    for (i = 1; i < (uint8_t)argc; i++)
+        for (o = argv[i]; *o; o++) {
+            if (*o == 'S' || *o == 's')
+                serial_only = 1;
+            if (*o == 'A' || *o == 'a')
+                g_attract = 1;
+        }
 
     con_puts("XDEMO: Xosera demo. Resetting the video card...\r\n");
-    keys_init(argc > 1 && (argv[1][0] == 'S' || argv[1][0] == 's'));
+    if (g_attract)
+        con_puts("Attract mode: it steps along on its own. Any key takes over.\r\n");
+    keys_init(serial_only);
     if (!xos_reset()) {
         con_puts("The Xosera card did not answer after its reset.\r\n");
         con_puts("Check that it is at I/O $A0. Press reset if the screen stays blank.\r\n");
@@ -1819,6 +1883,7 @@ int main(int argc, char **argv)
     make_rainbow();
 
     p = 0;
+    attract_clear();
     for (;;) {
         video_reset();
         r = parts[p]();
