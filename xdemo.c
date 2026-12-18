@@ -21,6 +21,9 @@
 #define NPARTS   10
 #define CAP_MAP  0xF000
 
+#define BUF0     0x0000        /* two 320 x 240 4-bit buffers to flip */
+#define BUF1     0x4B00
+
 #define NAV_NONE 0
 #define NAV_NEXT 1
 #define NAV_QUIT 2
@@ -1018,9 +1021,101 @@ static void circle(int cx, int cy, int r)
     }
 }
 
+/*
+ * Wireframe shapes. The points are x,y,z triples and the edges are pairs of
+ * point numbers. sintab is a quarter turn short of a cosine, so the same
+ * table does both.
+ */
+/*
+ * The Shuttle orbiter, to turn on screen. It started life as NASA's own
+ * public domain model (the NASA-3D-Resources collection). The surface was welded
+ * onto a coarse grid, then only the edges where the skin creases were kept
+ * and the straight runs joined up, which is what leaves something a Z180 can
+ * draw. Nose or top is +z, +y is down.
+ */
+/* Space Shuttle orbiter: 96 points, 66 edges */
+static const int8_t shut_v[288] = {
+       1,  -3, -50,    1,   3, -37,    0, -20, -58,    0, -21, -58,
+       0, -22, -52,    1,   1, -28,    1,   3, -27,   -1,  -3, -50,
+      -1, -20, -58,   -1, -21, -58,   -1, -22, -52,   -1,   1, -28,
+      -1,   3, -27,   -2,   3, -37,    2,   3, -29,    8,  10, -29,
+       0,   1, -44,    8,  10, -44,   -2,   3, -29,   -9,  10, -29,
+      -1,   1, -44,   -9,  10, -44,    9,  20, -32,    9,  21, -32,
+      26,  21, -32,   26,  20, -32,   26,  20, -39,   26,  20, -39,
+      11,  20, -41,   11,  19, -41,   27,  20, -38,   26,  20, -32,
+      26,  21, -32,   36,  21, -32,   36,  20, -32,   36,  21, -37,
+      36,  20, -37,   27,  20, -38,  -28,  21, -38,  -28,  21, -32,
+     -28,  20, -32,  -37,  20, -32,  -37,  21, -32,  -37,  20, -37,
+     -37,  21, -37,  -28,  20, -38,  -10,  21, -32,  -10,  20, -32,
+     -26,  20, -32,  -26,  21, -32,  -26,  20, -39,  -26,  21, -39,
+     -11,  20, -41,  -11,  21, -41,   -1,  22,  32,   -1,  22, -25,
+      -8,  11,  32,   -9,  11, -26,   32,  21, -32,    5,  19,  44,
+      -5,  19,  44,   -6,  19,  44,   -8,  19,  42,  -14,  20,   3,
+     -38,  20, -28,   37,  21, -32,   38,  20, -28,   15,  20,  -2,
+       7,  19,  42,  -35,  20, -32,    7,  11,  32,    8,   8, -43,
+      -1,   4, -25,   -2,   2, -41,   -8,   8, -25,  -10,   8, -43,
+       8,  11, -26,    3,  22, -46,    8,  20, -45,    9,  19, -44,
+     -10,  20, -45,  -10,  19, -44,    8,  18, -55,   -9,  18, -55,
+      -8,  19, -55,    7,  19, -55,   -7,  12,  32,   -8,  12, -26,
+      -7,  14,  32,   -8,  14, -26,   -4,  16, -26,    4,  16, -26,
+       6,  14,  32,    7,  14, -26,    6,  12,  32,    7,  12, -26,
+};
+static const uint8_t shut_e[132] = {
+    0,1, 0,2, 1,2, 1,3, 1,6, 4,5, 7,8, 7,13,
+    8,13, 9,13, 10,11, 12,13, 14,16, 15,17, 16,17, 18,20,
+    19,21, 20,21, 22,25, 22,29, 23,24, 23,28, 26,28, 27,29,
+    30,36, 31,34, 32,33, 35,37, 38,44, 39,42, 40,41, 42,58,
+    42,65, 43,45, 46,49, 46,53, 47,48, 47,52, 50,52, 51,53,
+    54,55, 56,57, 59,60, 59,61, 62,63, 63,64, 65,69, 66,67,
+    67,68, 70,76, 71,79, 72,74, 73,75, 75,81, 77,80, 78,85,
+    79,81, 79,82, 81,83, 82,83, 84,85, 86,87, 88,89, 90,91,
+    92,93, 94,95,
+};
+static const uint8_t shut_c[66] = {
+    15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,
+    15,15,15,15,15,15,15,15,14,14,14,14,14,14,14,14,
+    14,14,15,15,15,15,15,15,15,15,15,15,15,15,14,15,
+    15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,
+    15,15
+};
+
+
+
+static int px[128], py[128];
+
+static void shape_draw(const int8_t *v, uint8_t nv, const uint8_t *e,
+                       const uint8_t *c, uint8_t ne, uint8_t ay, uint8_t ax)
+{
+    int sa, ca, sb, cb, x, y, z, x1, y1, z1, zz, k;
+    uint8_t i;
+
+    sa = sintab[ay];
+    ca = sintab[(uint8_t)(ay + 64)];
+    sb = sintab[ax];
+    cb = sintab[(uint8_t)(ax + 64)];
+    for (i = 0; i < nv; i++) {
+        x = v[i * 3];
+        y = v[i * 3 + 1];
+        z = v[i * 3 + 2];
+        x1 = (x * ca - z * sa) >> 7;        /* turn about the up axis   */
+        z1 = (x * sa + z * ca) >> 7;
+        y1 = (y * cb - z1 * sb) >> 7;       /* then about the side axis */
+        zz = ((y * sb + z1 * cb) >> 7) + 180;
+        /* One divide a point, not two: 19200 is 150 * 128, so the two
+         * multiplies below finish the perspective with a shift. */
+        k = 19200 / zz;
+        px[i] = 160 + ((x1 * k) >> 7);
+        py[i] = 124 + ((y1 * k) >> 7);
+    }
+    for (i = 0; i < ne; i++) {
+        g_pc = (uint16_t)c[i] * 0x1111;
+        draw_line(px[e[i * 2]], py[e[i * 2]], px[e[i * 2 + 1]], py[e[i * 2 + 1]]);
+    }
+}
+
 static uint8_t part_pixels(void)
 {
-    uint8_t r, n;
+    uint8_t r, n, back, ay, ax;
     uint16_t x, y, w, bits;
     int cx, cy, rad;
 
@@ -1065,6 +1160,36 @@ static uint8_t part_pixels(void)
             vfill(0, 80 * 240 - 1, 0, 0, 0);
             blit_done();
         }
+        r = nav();
+        if (r == NAV_NEXT)
+            break;
+        if (r) {
+            XM_SYS_CTRL_L = 0x0F;
+            return r;
+        }
+    }
+    XM_SYS_CTRL_L = 0x0F;
+
+    cap_step("The Shuttle orbiter from a NASA model, turned in software, drawn line by line.");
+    vfill(BUF0, 80 * 240 - 1, 0, 0, 0);
+    vfill(BUF1, 80 * 240 - 1, 0, 0, 0);
+    blit_done();
+    back = 0;
+    ay = 0;
+    ax = 0;
+    n = 0;
+    for (;;) {
+        w = back ? BUF1 : BUF0;         /* draw in the one not on show */
+        vfill(w, 80 * 240 - 1, 0, 0, 0);
+        blit_done();
+        pix_setup(w, 80);
+        shape_draw(shut_v, 96, shut_e, shut_c, 66, ay, ax);
+        XM_SYS_CTRL_L = 0x0F;
+        wait_vblank();
+        xr_setw(XR_PA_DISP_ADDR, w);
+        back ^= 1;
+        ay += 3;
+        ax += 2;
         r = nav();
         if (r == NAV_NEXT)
             break;
@@ -1473,8 +1598,6 @@ static uint8_t part_copper(void)
 /*
  * Part 7: the blitter
  */
-#define BUF0   0x0000
-#define BUF1   0x4B00
 #define BGBUF  0x9600
 #define BALL   0xE100
 #define NBALLS 12

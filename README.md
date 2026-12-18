@@ -10,7 +10,7 @@ I built one of these cards for my Z180 system and wanted to see more out of it t
 
 1. Text modes and the four built-in fonts
 2. 256 colors at once, plus color cycling
-3. Lines, circles and 640x480 bitmaps
+3. Lines, circles, a turning wireframe Shuttle and 640x480 bitmaps
 4. Tiles, smooth scrolling and scaling
 5. Two playfields with blending
 6. The copper (raster bars, and a wavy screen at the end)
@@ -126,6 +126,7 @@ The card only sees the acknowledge if IEI (bus pin 38) is high. While its interr
 - Xark for [Xosera](https://github.com/XarkLabs/Xosera). The register names and copper macros in `xosera.h` come from there, and `parrot_320x240_RG8B4.raw` is from the Xosera test data, under the same MIT license.
 - Rob Gowin for the [XOSERA_RCBUS](https://github.com/codesmythe/XOSERA_RCBUS) card
 - Wayne Warthen for [RomWBW](https://github.com/wwarthen/RomWBW)
+- NASA for the Shuttle orbiter in part 3. It comes from their public domain [NASA-3D-Resources](https://github.com/nasa/NASA-3D-Resources) collection, cut down from 2,476 triangles to 96 points and 66 edges so a Z180 can turn it in real time.
 
 ## License
 
