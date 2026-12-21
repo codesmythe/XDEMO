@@ -84,6 +84,7 @@ __sfr __at (XOS_BASE + 0x1F) XM_FEATURE_L;
 #define XR_PA_HV_FSCALE 0x14
 #define XR_PA_H_SCROLL  0x15
 #define XR_PA_V_SCROLL  0x16
+#define XR_PA_LINE_ADDR 0x17
 #define XR_PB_GFX_CTRL  0x18
 #define XR_PB_TILE_CTRL 0x19
 #define XR_PB_DISP_ADDR 0x1A
@@ -91,6 +92,7 @@ __sfr __at (XOS_BASE + 0x1F) XM_FEATURE_L;
 #define XR_PB_HV_FSCALE 0x1C
 #define XR_PB_H_SCROLL  0x1D
 #define XR_PB_V_SCROLL  0x1E
+#define XR_PB_LINE_ADDR 0x1F
 
 /* Audio channel n registers: XR_AUD0_xxx + 4 * n */
 #define XR_AUD0_VOL     0x20

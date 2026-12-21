@@ -200,6 +200,169 @@ ack_ei:
 	ei
 	ret
 
+; The racing road at the end of part 6
+;
+; Everything about one line of the road is 6 bytes in _road_tab:
+;   0 depth, 1 color set for that distance, 2-3 where the line starts in
+;   1/64 pixel, 4-5 how far one step of curve moves it. Same as struct
+;   road_row in xdemo.c.
+
+	SECTION	code_user
+
+	defc	XADDR_H    = XOS_BASE + $08	; XM_WR_XADDR high byte
+	defc	XADDR_L    = XOS_BASE + $09	; XM_WR_XADDR low byte
+	defc	ROAD_ROWS  = 119			; same as RD_ROWS in xdemo.c
+	defc	ROAD_SPLIT = 72			; same as RD_SPLIT in xdemo.c
+
+	PUBLIC	_road_push
+	PUBLIC	_road_left
+	PUBLIC	_road_right
+	PUBLIC	_road_tab
+	PUBLIC	_road_cop_a
+	PUBLIC	_road_cop_b
+	PUBLIC	_road_base
+	PUBLIC	_road_dist
+
+; void road_push(void)
+; Writes the copper instructions for every road line, 8 words for each:
+; color set, line address, fine scroll, then wait for the end of 2 lines.
+_road_push:
+	ld	hl,(_road_cop_a)
+	ld	a,h
+	out	(XADDR_H),a
+	ld	a,l
+	out	(XADDR_L),a
+	ld	hl,_road_tab
+	ld	de,(_road_base)
+	ld	a,(_road_dist)
+	ld	c,a
+	ld	b,ROAD_SPLIT
+	call	rp_row
+	ld	a,(_road_cop_b+1)
+	out	(XADDR_H),a
+	ld	a,(_road_cop_b)
+	out	(XADDR_L),a
+	ld	b,ROAD_ROWS-ROAD_SPLIT
+
+rp_row:
+	xor	a
+	out	(XDATA_H),a
+	ld	a,$10			; PA_GFX_CTRL
+	out	(XDATA_L),a
+	ld	a,(hl)			; depth + distance driven picks the stripe
+	add	a,c
+	and	$10
+	inc	hl
+	or	(hl)
+	out	(XDATA_H),a		; color base
+	ld	a,$54			; bitmap, 4 bits, pixels 2 wide
+	out	(XDATA_L),a
+
+	xor	a
+	out	(XDATA_H),a
+	ld	a,$17			; PA_LINE_ADDR
+	out	(XDATA_L),a
+	inc	hl
+	inc	hl
+	ld	a,(hl)			; whole words
+	add	a,e
+	ld	a,d
+	adc	a,0
+	out	(XDATA_H),a
+	ld	a,(hl)
+	add	a,e
+	out	(XDATA_L),a
+	ld	a,e			; next line of the picture
+	add	a,240
+	ld	e,a
+	jr	nc,rp_nc
+	inc	d
+rp_nc:
+	xor	a
+	out	(XDATA_H),a
+	ld	a,$15			; PA_H_SCROLL
+	out	(XDATA_L),a
+	xor	a
+	out	(XDATA_H),a
+	dec	hl
+	ld	a,(hl)			; top 3 bits are the fine scroll
+	rlca
+	rlca
+	rlca
+	and	7
+	out	(XDATA_L),a
+
+	ld	a,$27			; HPOS end of line, twice
+	out	(XDATA_H),a
+	ld	a,$FF
+	out	(XDATA_L),a
+	ld	a,$27
+	out	(XDATA_H),a
+	ld	a,$FF
+	out	(XDATA_L),a
+	inc	hl
+	inc	hl
+	inc	hl
+	inc	hl
+	djnz	rp_row
+	ret
+
+; void road_right(void), void road_left(void)
+; Bend the road one step. For a bend to the right the picture has to start
+; further left.
+_road_right:
+	ld	hl,_road_tab+2
+	ld	b,ROAD_ROWS
+rr_row:
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	a,e
+	sub	(hl)
+	ld	e,a
+	inc	hl
+	ld	a,d
+	sbc	a,(hl)
+	dec	hl
+	dec	hl
+	ld	(hl),a
+	dec	hl
+	ld	(hl),e
+	ld	de,6
+	add	hl,de
+	djnz	rr_row
+	ret
+
+_road_left:
+	ld	hl,_road_tab+2
+	ld	b,ROAD_ROWS
+rl_row:
+	ld	e,(hl)
+	inc	hl
+	ld	d,(hl)
+	inc	hl
+	ld	a,e
+	add	a,(hl)
+	ld	e,a
+	inc	hl
+	ld	a,d
+	adc	a,(hl)
+	dec	hl
+	dec	hl
+	ld	(hl),a
+	dec	hl
+	ld	(hl),e
+	ld	de,6
+	add	hl,de
+	djnz	rl_row
+	ret
+
 	SECTION	bss_user
 save38:	defs	1
 intmode: defs	1
+_road_tab:	defs	ROAD_ROWS*6
+_road_cop_a:	defs	2
+_road_cop_b:	defs	2
+_road_base:	defs	2
+_road_dist:	defs	1

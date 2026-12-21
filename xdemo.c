@@ -1513,7 +1513,7 @@ static uint8_t part_tiles(void)
     cap_step("Making the tiles and the map...");
     tiles_setup();
     pa_set(GFX_4BPP | GFX_H2 | GFX_V2, TILE_VRAM_BASE | TILE_VRAM | 7, 0x0000, MAP_W);
-    cap_step("8 x 8 tiles, 16 colors, map 128 x 64. Arrow keys scroll it, one pixel at a time.");
+    cap_step("8 x 8 tiles, 16 colors, map 128 x 64. Arrow keys scroll it by single pixels.");
     px = 40;
     py = 120;
     vx = 1;
@@ -1652,6 +1652,383 @@ static uint8_t part_blend(void)
 }
 
 /*
+ * Part 6, last step: a racing road
+ *
+ * The idea is from the racing demo in Daniel Cliche's XoseraLab. The road
+ * is one straight picture, three screens wide, drawn once. The copper picks
+ * where every line of it starts, so sliding the far lines more than the near
+ * ones bends the road. The moving stripes are two sets of colors: the copper
+ * picks a set for each line by changing the color base.
+ *
+ * Playfield B is caption text at the top and bottom, but the copper turns it
+ * into a bitmap for the lines in between that hold the car. The car is drawn
+ * once as well, and moves by changing where its lines start.
+ *
+ * Lines 0-143 sky, 144-207 hills, 208-447 road (119 rows of 2 lines,
+ * and the last one shown twice).
+ * All positions are in 1/64 pixel, so the high byte is a count of words and
+ * the top 3 bits of the low byte are the fine scroll.
+ */
+/* The racing road in part 6. One entry for each line, used by xlow.asm. */
+struct road_row {
+    uint8_t  z;                     /* depth, for the stripes              */
+    uint8_t  fog;                   /* color set for this distance         */
+    uint16_t x;                     /* start of the line, 1/64 pixel       */
+    uint16_t bend;                  /* how far one step of curve moves it  */
+};
+extern struct road_row road_tab[];
+extern uint16_t road_cop_a, road_cop_b, road_base;
+extern uint8_t  road_dist;
+extern void road_push(void);
+extern void road_left(void);
+extern void road_right(void);
+
+#define RD_ROWS  119
+#define RD_SPLIT 72                 /* road row where the car lines start */
+#define RD_LL    240                /* words in a road line, 960 pixels   */
+#define RD_PIC   0x0000
+#define CAR_LL   160
+#define CAR_ROWS 48
+#define CAR_PIC  0x7080             /* 3 pictures: left, straight, right  */
+#define HILL_LL  210                /* 512 pixels, then the start again   */
+#define HILL_H   32
+#define HILL_PIC 0xCA80
+#define SKY_PIC  0xE4C0             /* one line of color 0                */
+
+#define RD_GFX   (GFX_BITMAP | GFX_4BPP | GFX_H2)
+#define CAR_GFX  (0x1000 | GFX_BITMAP | GFX_4BPP | GFX_H2 | GFX_V2)
+
+#define SPEED_MAX 768
+
+static const struct { int8_t curve; int len; } track[] = {
+    {   0, 300 }, {  24, 400 }, {   0, 150 }, { -36, 500 }, { 12, 300 },
+    {  36, 400 }, { -24, 400 }, {   0, 300 }, { -12, 400 }, { 30, 300 }
+};
+#define NTRACK (sizeof(track) / sizeof(track[0]))
+
+/* The car from behind, as boxes: first row, last row, left, right, color.
+ * Sideways positions are from the middle of the car. */
+static const int8_t car_box[][5] = {
+    { 38, 41, -34,  34, 1 },        /* shadow            */
+    { 28, 39, -31, -20, 2 },        /* tires             */
+    { 28, 39,  20,  31, 2 },
+    {  4,  5, -14,  14, 4 },        /* roof              */
+    {  6,  8, -17,  17, 3 },
+    {  9, 11, -19,  19, 3 },
+    { 12, 14, -21,  21, 3 },
+    {  7,  9, -14,  14, 6 },        /* rear window       */
+    { 10, 13, -16,  16, 5 },
+    { 15, 16, -30,  30, 4 },        /* body              */
+    { 17, 30, -32,  32, 3 },
+    { 19, 23, -29, -17, 8 },        /* lights            */
+    { 19, 23,  17,  29, 8 },
+    { 20, 21, -27, -19, 9 },
+    { 20, 21,  19,  27, 9 },
+    { 21, 26,  -8,   8, 7 },        /* plate             */
+    { 23, 24,  -6,   6, 2 },
+    { 28, 32, -32,  32, 10 },       /* bumper            */
+    { 33, 35, -19,  19, 2 }
+};
+
+/* A run of 4-bit pixels, x0 up to but not including x1. */
+static void hspan(uint16_t line, uint16_t x0, uint16_t x1, uint8_t color)
+{
+    uint16_t c = (uint16_t)color * 0x1111, n;
+    uint8_t m0 = 0x0F >> (x0 & 3), m1 = (uint8_t)~(0x0F >> (x1 & 3)) & 0x0F;
+    if (x0 >= x1)
+        return;
+    n = (x1 >> 2) - (x0 >> 2);
+    vaddr(line + (x0 >> 2));
+    if (!n) {
+        XM_SYS_CTRL_L = m0 & m1;
+        VPUT(c);
+    } else {
+        XM_SYS_CTRL_L = m0;
+        VPUT(c);
+        XM_SYS_CTRL_L = 0x0F;
+        while (--n)
+            VPUT(c);
+        if (m1) {
+            XM_SYS_CTRL_L = m1;
+            VPUT(c);
+        }
+    }
+    XM_SYS_CTRL_L = 0x0F;
+}
+
+static void road_draw(void)
+{
+    static uint8_t hh[512];         /* height of the far hills    */
+    uint16_t line, x, w;
+    uint8_t y, k, n, h, half;
+    int skew;
+    const int8_t *b;
+
+    vfill(RD_PIC, RD_LL * RD_ROWS - 1, 0, 0, 0x1111);
+    vfill(CAR_PIC, CAR_LL * CAR_ROWS * 3 - 1, 0, 0, 0);
+    vfill(SKY_PIC, 81, 0, 0, 0);
+    blit_done();
+
+    line = RD_PIC;
+    for (y = 0; y < RD_ROWS; y++) {
+        half = y + 5;
+        n = half + (half >> 2);     /* outside of the edge stripe */
+        hspan(line, 480 - n, 480 + n, 2);
+        hspan(line, 480 - half, 480 + half, 3);
+        k = half / 24;
+        if (k)
+            hspan(line, 480 - k, 480 + k, 4);
+        line += RD_LL;
+    }
+
+    for (n = 0; n < 3; n++) {
+        for (k = 0; k < sizeof(car_box) / 5; k++) {
+            b = car_box[k];
+            for (y = b[0]; y <= (uint8_t)b[1]; y++) {
+                skew = 0;           /* lean the top over in a turn */
+                if (y < 32)
+                    skew = ((32 - y) >> 2) * ((int)n - 1);
+                hspan(CAR_PIC + ((uint16_t)n * CAR_ROWS + y + 2) * CAR_LL,
+                      320 + b[2] + skew, 320 + b[3] + skew, b[4]);
+            }
+        }
+    }
+
+    for (x = 0; x < 512; x++)
+        hh[x] = 17 + sintab[(uint8_t)(x >> 1)] / 16 +
+                sintab[(uint8_t)(x + (x >> 1))] / 25;
+    line = HILL_PIC;
+    for (y = HILL_H; y; y--) {
+        vaddr(line);
+        for (x = 0; x < 512;) {
+            w = 0;
+            do {
+                h = hh[x];
+                w <<= 4;
+                if (y <= h)         /* near hills are the far ones, moved */
+                    w |= (y <= (uint8_t)(hh[(x + 200) & 511] >> 1)) ? 6 : 5;
+                x++;
+            } while (x & 3);
+            VPUT(w);
+        }
+        line += HILL_LL;
+    }
+    blit(0, 0, 0, HILL_LL - 82, HILL_PIC, HILL_LL - 82, HILL_PIC + 128,
+         0xFF00, HILL_H - 1, 81);
+    blit_done();
+}
+
+/* Six sets of 16 colors: two for the stripes, times three for distance. */
+static void road_colors(void)
+{
+    static const uint16_t lo[7] = { 0, 0x2A2, 0xD11, 0x555, 0xEEE, 0x768, 0x364 };
+    static const uint16_t hi[7] = { 0, 0x181, 0xEEE, 0x444, 0x444, 0x768, 0x364 };
+    static const uint16_t car[11] = {
+        0x0000, 0x8000, 0xF111, 0xFC11, 0xFF55, 0xF124, 0xF36A, 0xFFF8,
+        0xF700, 0xFF40, 0xF333
+    };
+    uint16_t m, a, b;
+    uint8_t k, i;
+    for (k = 0; k < 3; k++) {
+        for (i = 0; i < 7; i++) {
+            m = mix(lo[i], hi[i], 7);
+            a = mix(lo[i], m, k * 15 / 2);
+            b = mix(hi[i], m, k * 15 / 2);
+            xr_setw(XR_COLOR_A_ADDR + k * 32 + i, a);
+            xr_setw(XR_COLOR_A_ADDR + k * 32 + 16 + i, b);
+        }
+    }
+    xr_addr(XR_COLOR_B_ADDR + 0x10);
+    xr_write_words(car, 11);
+}
+
+static uint16_t cop_at;             /* copper address of the next word */
+
+static void cop1(uint16_t w)
+{
+    XR_NEXT(w);
+    cop_at++;
+}
+
+static void cop_set(uint16_t reg, uint16_t v)
+{
+    cop1(reg);
+    cop1(v);
+}
+
+static uint16_t rd_hill_at, rd_car_at;  /* where the moving values are */
+
+static void road_copper(void)
+{
+    uint8_t i;
+
+    xr_setw(XR_COPP_CTRL, 0);
+    xr_addr(XR_COPPER_ADDR);
+    cop_at = XR_COPPER_ADDR;
+    for (i = 0; i < 26; i++) {              /* sky color, every 8 lines */
+        cop1(COP_VPOS((uint16_t)i * 8));
+        if (i == 18) {
+            cop_set(XR_PA_GFX_CTRL, RD_GFX | GFX_V2);
+            rd_hill_at = cop_at;
+            cop_set(XR_PA_LINE_ADDR, HILL_PIC);
+            cop_set(XR_PA_H_SCROLL, 0);
+            cop_set(XR_PA_LINE_LEN, HILL_LL);
+        }
+        cop_set(XR_COLOR_A_ADDR, (i < 13) ? mix(0x05B, 0x4AF, i + 2)
+                                          : mix(0x4AF, 0xFEC, i - 11));
+    }
+    cop1(COP_VPOS(208));
+    cop_set(XR_PA_LINE_LEN, 0);
+    road_cop_a = cop_at;                    /* road_push fills these in */
+    for (i = 0; i < RD_SPLIT; i++) {
+        cop_set(XR_PA_GFX_CTRL, RD_GFX);
+        cop_set(XR_PA_LINE_ADDR, RD_PIC);
+        cop_set(XR_PA_H_SCROLL, 0);
+        cop1(COP_HPOS(COP_H_EOL));
+        cop1(COP_HPOS(COP_H_EOL));
+    }
+    cop_set(XR_PB_GFX_CTRL, CAR_GFX);       /* playfield B is the car */
+    rd_car_at = cop_at;
+    cop_set(XR_PB_LINE_ADDR, CAR_PIC);
+    cop_set(XR_PB_H_SCROLL, 0);
+    cop_set(XR_PB_LINE_LEN, CAR_LL);
+    road_cop_b = cop_at;
+    for (; i < RD_ROWS; i++) {
+        cop_set(XR_PA_GFX_CTRL, RD_GFX);
+        cop_set(XR_PA_LINE_ADDR, RD_PIC);
+        cop_set(XR_PA_H_SCROLL, 0);
+        cop1(COP_HPOS(COP_H_EOL));
+        cop1(COP_HPOS(COP_H_EOL));
+    }
+    /* Text again from line 448. The card picks text or bitmap for a line as
+     * soon as the line before it ends, so change over 2 lines early, where
+     * the car picture is empty. Tile height 1 keeps it on the top line of
+     * the letters until then. */
+    cop_set(XR_PB_TILE_CTRL, FONT_ST_8X16);
+    cop_set(XR_PB_GFX_CTRL, GFX_1BPP);
+    cop1(COP_HPOS(COP_H_EOL));
+    cop1(COP_HPOS(COP_H_EOL));
+    cop_set(XR_PB_TILE_CTRL, FONT_ST_8X16 | 15);
+    cop_set(XR_PB_LINE_ADDR, CAP_MAP + 28 * 80);
+    cop_set(XR_PB_H_SCROLL, 0);
+    cop_set(XR_PB_LINE_LEN, 80);
+    cop1(COP_VPOS(480));
+    cop_set(XR_PA_GFX_CTRL, RD_GFX);        /* ready for the next frame */
+    cop_set(XR_PA_H_SCROLL, 0);
+    cop1(COP_END());
+}
+
+static uint8_t road_step(void)
+{
+    uint8_t r, i, seg, tick, lean, hands;
+    int curve, target, seg_left, speed, goal, car, push, d;
+    uint16_t dist, acc, heading, at;
+    uint32_t c;
+    char line[24];
+
+    video_reset();
+    cap_part(6);
+    cap_step("Drawing the road and the car...");
+    road_colors();
+    road_draw();
+    pa_set(RD_GFX, 0, SKY_PIC, 0);
+
+    for (i = 0; i < RD_ROWS; i++) {
+        d = RD_ROWS - 1 - i;
+        c = (uint32_t)(d * d) * d;          /* how far one step of curve */
+        road_tab[i].bend = (uint16_t)(c * 40 / 205379UL);   /* moves it  */
+        road_tab[i].x = 20480;
+        road_tab[i].z = (uint8_t)(6900 / (i + 5));
+        road_tab[i].fog = (i < 14) ? 0x40 : (i < 32) ? 0x20 : 0;
+    }
+    road_base = RD_PIC;
+    road_dist = 0;
+    road_copper();
+    road_push();
+    wait_vblank();
+    xr_setw(XR_COPP_CTRL, 0x8000);
+    cap_step("One still picture of a road. The copper bends it, line by line. Arrows drive.");
+
+    curve = target = 0;
+    seg = 0;
+    seg_left = track[0].len;
+    speed = 0;
+    goal = SPEED_MAX;
+    car = push = 0;
+    dist = acc = heading = 0;
+    tick = hands = lean = 0;
+    for (;;) {
+        wait_vblank();
+        /* The copper gets to the road 8 ms from now, so there is time to
+         * change its list before it reads it. */
+        at = HILL_PIC + ((heading >> 8) & 127);
+        xr_setw(rd_hill_at + 1, at);
+        xr_setw(rd_hill_at + 3, (heading & 255) >> 5);
+        at = 10240 - car;
+        xr_setw(rd_car_at + 1, CAR_PIC + (uint16_t)lean * (CAR_LL * CAR_ROWS) + (at >> 8));
+        xr_setw(rd_car_at + 3, (at & 255) >> 5);
+        road_dist = dist >> 8;
+        road_push();
+
+        tick++;
+        if (speed < goal) speed += 4;
+        if (speed > goal) speed -= 8;
+        if ((car > 7000 || car < -7000) && speed > 256)
+            speed -= 16;                    /* on the grass */
+        if (speed < 0) speed = 0;
+        dist += speed;
+        acc += speed;
+        seg_left -= acc >> 8;
+        acc &= 255;
+        if (seg_left <= 0) {
+            if (++seg == NTRACK)
+                seg = 0;
+            seg_left = track[seg].len;
+            target = track[seg].curve;
+        }
+        if ((tick & 1) && speed > 128) {
+            if (curve < target) { curve++; road_right(); }
+            if (curve > target) { curve--; road_left(); }
+        }
+        d = curve * (speed >> 5);
+        heading += d >> 2;
+
+        /* Someone at the wheel: a turn pushes the car to the outside.
+         * No arrow key for 5 seconds and it steers itself. */
+        if (hands) {
+            if (tick & 1)
+                hands--;
+            car -= d >> 4;
+            if (push > 0) { push--; car += 192; }
+            if (push < 0) { push++; car -= 192; }
+            lean = (push > 0) ? 2 : (push < 0) ? 0 : 1;
+        } else {
+            car += (curve * 64 - car) / 16;
+            lean = (curve > 9) ? 2 : (curve < -9) ? 0 : 1;
+        }
+        if (car > 8300) car = 8300;
+        if (car < -8300) car = -8300;
+
+        if (!(tick & 15)) {
+            strcpy(line, " Speed ");
+            strcat(line, u2s(speed >> 2));
+            strcat(line, "  ");
+            cap_puts(2, 2, ATTR(1, 15), line);
+        }
+
+        r = nav();
+        if (r)
+            return r;
+        if (g_key == K_LEFT || g_key == K_RIGHT) {
+            push = (g_key == K_LEFT) ? -12 : 12;
+            hands = 150;
+        }
+        if (g_key == K_UP && goal < SPEED_MAX) goal += 128;
+        if (g_key == K_DOWN && goal > 0) goal -= 128;
+    }
+}
+
+/*
  * Part 6: the copper
  */
 static uint8_t part_copper(void)
@@ -1678,7 +2055,7 @@ static uint8_t part_copper(void)
     t = 0;
     for (step = 0; step < 3; step++) {
         if (step == 0) {
-            cap_step("The copper sets the background color on every second line. The CPU moves the bars.");
+            cap_step("The copper sets the background color every 2 lines. The CPU moves the bars.");
         } else if (step == 1) {
             cap_step("Now it also sets the color of the letters, line by line.");
         } else {
@@ -1715,7 +2092,7 @@ static uint8_t part_copper(void)
                 return r;
         }
     }
-    return NAV_NEXT;
+    return road_step();
 }
 
 /*
@@ -1908,7 +2285,7 @@ static uint8_t part_pointer(void)
             XR_NEXT(w);
         }
     }
-    cap_step("A 32 x 32 pointer with 15 colors, over everything on playfield A. Use the arrow keys.");
+    cap_step("A 32 x 32 pointer in 15 colors, on top of playfield A. Use the arrow keys.");
     px = 304;
     py = 224;
     for (;;) {

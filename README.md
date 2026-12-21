@@ -13,7 +13,7 @@ I built one of these cards for my Z180 system and wanted to see more out of it t
 3. Lines, circles, a turning wireframe Shuttle and cube, and 640x480 bitmaps
 4. Tiles, smooth scrolling and scaling
 5. Two playfields with blending
-6. The copper (raster bars, and a wavy screen at the end)
+6. The copper (raster bars, a wavy screen, and a racing road you can drive on)
 7. The blitter, with 12 bouncing balls
 8. The pointer sprite
 9. Four channel sound
@@ -56,7 +56,7 @@ This is on an SC709 backplane with all of its jumpers on, so pins 38 and 39 go s
 |---|---|
 | Space or Return | Next |
 | 0 to 9 | Jump to a part (0 is the title) |
-| Arrow keys | Scroll the map in part 4, move the pointer in part 8 |
+| Arrow keys | Scroll the map in part 4, drive the car at the end of part 6, move the pointer in part 8 |
 | Esc | Quit |
 
 The keys work from the serial terminal or from a keyboard on the machine, no matter which one is your console.
@@ -130,6 +130,14 @@ The last step of part 2 puts 4096 colors on screen at once, which the card can't
 
 The file stores both playfields together, line by line: 160 words of red and green, then 80 words of blue. So both playfields have a line length of 240 words, A starts at 0 and B starts 160 words in. That's 115,200 bytes, way past what fits in a 60K program, so it is read a record at a time straight into video memory and you watch it paint in.
 
+## How the road works
+
+The road at the end of part 6 is one still picture of a straight road, three screens wide, and it only gets drawn once. The copper picks where each line of it starts. Slide the far lines over more than the near ones and the road bends. The stripes that rush at you are just two sets of colors, and the copper picks which set each line uses.
+
+The car is on playfield B, which is also doing the caption text. The copper switches it from text to a bitmap for the lines the car is on, then back again.
+
+Left and right steer, up and down change the speed. If you leave the keys alone for about 5 seconds it drives itself.
+
 ## A note on how this was written
 
 Most of the code here was written with AI assistance (Claude). I directed the work and tested all of it on real hardware, but if you plan to reuse any of it, that's worth knowing.
@@ -137,6 +145,7 @@ Most of the code here was written with AI assistance (Claude). I directed the wo
 ## Thanks
 
 - Xark for [Xosera](https://github.com/XarkLabs/Xosera). The register names and copper macros in `xosera.h` come from there, and `parrot_320x240_RG8B4.raw` is from the Xosera test data, under the same MIT license.
+- Daniel Cliche for the racing demo in [XoseraLab](https://github.com/danodus/XoseraLab), which is where the idea for the road came from. This one is written from scratch for the Z80 and the current copper.
 - Rob Gowin for the [XOSERA_RCBUS](https://github.com/codesmythe/XOSERA_RCBUS) card
 - Wayne Warthen for [RomWBW](https://github.com/wwarthen/RomWBW)
 - NASA for the Shuttle orbiter in part 3. It comes from their public domain [NASA-3D-Resources](https://github.com/nasa/NASA-3D-Resources) collection, cut down from 2,476 triangles to 96 points and 66 edges so a Z180 can turn it in real time.
