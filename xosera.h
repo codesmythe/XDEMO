@@ -57,6 +57,8 @@ __sfr __at (XOS_BASE + 0x1F) XM_FEATURE_L;
 /* Write a 16-bit value to a main register: high byte, then low byte. */
 #define XM_SET(reg, v) do { uint16_t _xv = (v); \
     reg##_H = (uint8_t)(_xv >> 8); reg##_L = (uint8_t)_xv; } while (0)
+#define XM_SETBH(reg, v) do { reg##_H = (uint8_t)(v); } while (0)
+#define XM_SETBL(reg, v) do { reg##_L = (uint8_t)(v); } while (0)
 
 /* XM_SYS_CTRL high byte status bits */
 #define SYS_MEM_WAIT  0x80
