@@ -1358,9 +1358,8 @@ static uint8_t part_pixels(void)
             if (++pattern_row_index == 8) pattern_row_index = 0;
             if (++color_row_value == 16) color_row_value = 1;
         }
-        pattern_start_index++;
         if (++pattern_start_index == pattern_len) pattern_start_index = 0;
-        if (++color_count == 16) {
+        if (++color_count == 32) {
             color_count = 0;
             if (++color_start_value == 16) color_start_value = 1;
         }
