@@ -1236,11 +1236,17 @@ static void shape_draw(const int8_t *v, uint8_t nv, const uint8_t *e,
     }
 }
 
+static uint8_t patterns[8] = {
+    0x0F, 0x87, 0xC3, 0xE1, 0xF0, 0x78, 0x3C, 0x1E
+};
+
 static uint8_t part_pixels(void)
 {
     uint8_t r, n, back, ay, ax, sh;
     uint16_t x, y, w, bits;
-    int cx, cy, rad;
+    uint16_t pattern_start_index, pattern_row_index, pattern_len;
+    uint16_t color_start_value, color_row_value, color_count;
+    int cx, cy, rad, flip_bits;
 
     cap_part(3);
     pa_set(GFX_BITMAP | GFX_4BPP | GFX_H2 | GFX_V2, 0, 0x0000, 80);
@@ -1335,13 +1341,27 @@ static uint8_t part_pixels(void)
     vfill(0, 80 * 480 - 1, 0, 0, 0);
     blit_done();
     pa_set(GFX_BITMAP | GFX_1BPP, 0, 0x0000, 80);
+    pattern_start_index = 0;
+    color_start_value = 1;
+    color_count = 0;
+    pattern_len = sizeof(patterns);
+    vaddr(0);
     for (y = 0; y < 480; y++) {
-        vaddr(y * 80);
+        pattern_row_index = pattern_start_index;
+        color_row_value = color_start_value;
+        flip_bits = (y >> 4) & 1;
         for (w = 0; w < 80; w++) {
-            bits = (uint8_t)(0x0F0F >> ((y + w) & 7));
-            if ((y >> 4) & 1)
-                bits = ~bits & 0xFF;
-            VPUT((((w + (y >> 5)) % 15 + 1) << 8) | bits);
+            bits = patterns[pattern_row_index];
+            if (flip_bits) bits = ~bits;
+            XM_SETBH(XM_DATA, color_row_value);
+            XM_SETBL(XM_DATA, bits & 0xFF);
+            if (++pattern_row_index == 8) pattern_row_index = 0;
+            if (++color_row_value == 16) color_row_value = 1;
+        }
+        if (++pattern_start_index == pattern_len) pattern_start_index = 0;
+        if (++color_count == 32) {
+            color_count = 0;
+            if (++color_start_value == 16) color_start_value = 1;
         }
     }
     r = wait_nav();
