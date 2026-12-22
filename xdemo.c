@@ -935,10 +935,12 @@ static void plasma_draw(uint16_t base)
 #define PIC_STRIDE 240              /* 160 words of A then 80 of B, a line */
 #define PIC_B_BASE 160              /* where the blue starts on each line   */
 #define PIC_RECS   900              /* 900 x 128 bytes = 115,200            */
+#define SHU_RECS   600              /* 600 x 128 bytes = 76,800             */
 
 static uint8_t fcb[36];
 static uint8_t dma[128];
 static uint8_t g_pic_drive;         /* 0 default, else 1 = A:, 2 = B: ...  */
+static const char *g_pic_name = "PARROT  RAW";   /* 8 then 3, space filled */
 
 static void pic_setup(void)
 {
@@ -960,7 +962,7 @@ static uint8_t pic_open(uint8_t drive)
 {
     memset(fcb, 0, sizeof(fcb));
     fcb[0] = drive;
-    memcpy(fcb + 1, "PARROT  RAW", 11);
+    memcpy(fcb + 1, g_pic_name, 11);
     return ((bdos(CPM_OPN, (int)fcb) & 0xFF) != 0xFF);
 }
 
@@ -988,14 +990,14 @@ static uint8_t pic_find(void)
     return 0;
 }
 
-static uint8_t pic_load(void)
+static uint8_t pic_load(uint16_t recs)
 {
     uint16_t rec;
     uint8_t i;
 
     blit_done();
     XM_SET(XM_WR_INCR, 1);
-    for (rec = 0; rec < PIC_RECS; rec++) {
+    for (rec = 0; rec < recs; rec++) {
         bdos(CPM_SDMA, (int)dma);
         if ((bdos(CPM_READ, (int)fcb) & 0xFF) != 0)
             return 0;               /* short file: show what arrived */
@@ -1064,7 +1066,7 @@ static uint8_t part_color(void)
         return wait_nav();
     }
     pic_setup();
-    pic_load();
+    pic_load(PIC_RECS);
     r = wait_nav();
     cap_setup();
     cap_part(2);
@@ -1341,29 +1343,39 @@ static uint8_t part_pixels(void)
     vfill(0, 80 * 480 - 1, 0, 0, 0);
     blit_done();
     pa_set(GFX_BITMAP | GFX_1BPP, 0, 0x0000, 80);
-    pattern_start_index = 0;
-    color_start_value = 1;
-    color_count = 0;
-    pattern_len = sizeof(patterns);
-    vaddr(0);
-    for (y = 0; y < 480; y++) {
-        pattern_row_index = pattern_start_index;
-        color_row_value = color_start_value;
-        flip_bits = (y >> 4) & 1;
-        for (w = 0; w < 80; w++) {
-            bits = patterns[pattern_row_index];
-            if (flip_bits) bits = ~bits;
-            XM_SETBH(XM_DATA, color_row_value);
-            XM_SETBL(XM_DATA, bits & 0xFF);
-            if (++pattern_row_index == 8) pattern_row_index = 0;
-            if (++color_row_value == 16) color_row_value = 1;
-        }
-        if (++pattern_start_index == pattern_len) pattern_start_index = 0;
-        if (++color_count == 32) {
-            color_count = 0;
-            if (++color_start_value == 16) color_start_value = 1;
+    /*
+     * The shuttle if SHUTTLE.RAW is around, else the pattern below. A thin
+     * colored line on black is the best thing you can put in this mode,
+     * because each group of 8 pixels only has to hold black and one other
+     * color. The pattern makes it look like a tile mode instead.
+     */
+    g_pic_name = "SHUTTLE RAW";
+    if (!pic_find() || !pic_load(SHU_RECS)) {
+        pattern_start_index = 0;
+        color_start_value = 1;
+        color_count = 0;
+        pattern_len = sizeof(patterns);
+        vaddr(0);
+        for (y = 0; y < 480; y++) {
+            pattern_row_index = pattern_start_index;
+            color_row_value = color_start_value;
+            flip_bits = (y >> 4) & 1;
+            for (w = 0; w < 80; w++) {
+                bits = patterns[pattern_row_index];
+                if (flip_bits) bits = ~bits;
+                XM_SETBH(XM_DATA, color_row_value);
+                XM_SETBL(XM_DATA, bits & 0xFF);
+                if (++pattern_row_index == 8) pattern_row_index = 0;
+                if (++color_row_value == 16) color_row_value = 1;
+            }
+            if (++pattern_start_index == pattern_len) pattern_start_index = 0;
+            if (++color_count == 32) {
+                color_count = 0;
+                if (++color_start_value == 16) color_start_value = 1;
+            }
         }
     }
+    g_pic_name = "PARROT  RAW";
     r = wait_nav();
     return r;
 }

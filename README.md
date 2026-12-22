@@ -63,7 +63,7 @@ The keys work from the serial terminal or from a keyboard on the machine, no mat
 
 `XDEMO A` runs it in attract mode, where it steps along on its own about every 12 seconds and wraps round at the end. That's the one to use if you want to leave it running on a table at a club meeting. The keys all still work, and it goes back to stepping along once you leave it alone again.
 
-The last step of part 2 reads `PARROT.RAW` off the disk. It looks on the drive you are logged into first, then on any other drive in use, so if you keep the picture next to `XDEMO.COM` on C: and run `C:XDEMO`, it finds it. To point it at one drive and no other, name it: `XDEMO C:`. You can give the drive and the letters together, like `XDEMO C: A`.
+Two steps read a picture off the disk: the last step of part 2 reads `PARROT.RAW`, and the 1 bpp screen in part 3 reads `SHUTTLE.RAW`. Leave either one off and that step still works, part 2 just says so and part 3 draws a colored pattern instead. It looks on the drive you are logged into first, then on any other drive in use, so if you keep the picture next to `XDEMO.COM` on C: and run `C:XDEMO`, it finds it. To point it at one drive and no other, name it: `XDEMO C:`. You can give the drive and the letters together, like `XDEMO C: A`.
 
 If you only want it to listen to the serial terminal, type `XDEMO S`. That helps if your keyboard card is missing or not working, since RomWBW can see that as a key that's always held down. The demo checks for that on its own when it starts, but this way it doesn't look at the keyboard at all.
 
@@ -115,6 +115,7 @@ If your card isn't at A0, change `XOS_BASE` in both `xosera.h` and `xlow.asm` be
 - `xlow.asm` has the fast video RAM writes, the RomWBW calls and the interrupt fix
 - `tables.h` has the sine table and note pitches, made by `make-tables.py`
 - `parrot_320x240_RG8B4.raw` is the picture for the last step of part 2. Copy it onto your CP/M disk as `PARROT.RAW`, next to `XDEMO.COM` or on the drive you are logged into. Leave it off and that step just says so and moves on.
+- `space_shuttle_640x480_1bpp.raw` is the picture for the 1 bpp screen in part 3. Copy it on as `SHUTTLE.RAW`. Leave it off and that screen draws a colored pattern instead. `make-shuttle.py` is what made it, if you want to put your own picture there.
 
 ## About that interrupt
 
@@ -144,7 +145,7 @@ Most of the code here was written with AI assistance (Claude). I directed the wo
 
 ## Thanks
 
-- Xark for [Xosera](https://github.com/XarkLabs/Xosera). The register names and copper macros in `xosera.h` come from there, and `parrot_320x240_RG8B4.raw` is from the Xosera test data, under the same MIT license.
+- Xark for [Xosera](https://github.com/XarkLabs/Xosera). The register names and copper macros in `xosera.h` come from there, and `parrot_320x240_RG8B4.raw` and the shuttle both come from the Xosera test data, under the same MIT license.
 - Daniel Cliche for the racing demo in [XoseraLab](https://github.com/danodus/XoseraLab), which is where the idea for the road came from. This one is written from scratch for the Z80 and the current copper.
 - Rob Gowin for the [XOSERA_RCBUS](https://github.com/codesmythe/XOSERA_RCBUS) card
 - Wayne Warthen for [RomWBW](https://github.com/wwarthen/RomWBW)
