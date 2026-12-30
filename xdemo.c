@@ -190,6 +190,36 @@ static void vfill(uint16_t dst, uint16_t words_m1, uint16_t lines_m1,
     blit(0x0001, 0, 0, 0, val, mod_d, dst, 0xFF00, lines_m1, words_m1);
 }
 
+/*
+ * Optimizations for the rectangle draw part of the demo. Setup
+ * blitter registers that done change only once. Then, in draw
+ * loop, change only those registers that need to be changed,
+ * and SHIFT because of auto-increment.
+ */
+
+static void vfill_rect_setup(void)
+{
+    blit_ready();
+    xr_addr(XR_BLIT_CTRL);
+    XR_NEXT(0x0001); /* ctrl */
+    XR_NEXT(0); /* andc */
+    XR_NEXT(0); /* xor */
+    XR_NEXT(0); /* mod_s */
+}
+
+static void vfill_rect(uint16_t dst, uint16_t words_m1, uint16_t lines_m1,
+                  uint16_t mod_d, uint16_t val)
+{
+    /* We start with src */
+    xr_addr(XR_BLIT_SRC_S);
+    XR_NEXT(val);
+    XR_NEXT(mod_d);
+    XR_NEXT(dst);
+    XR_NEXT(0xFF00); /* shift */
+    XR_NEXT(lines_m1);
+    XR_NEXT(words_m1);
+}
+
 /* Reset the card to its power-on state (FPGA configuration 0).
  * Returns 1 when the card is back and its timer is running. */
 static uint8_t xos_detect(void)
@@ -2176,9 +2206,10 @@ static uint8_t part_blitter(void)
     XR_NEXT(0x45C); XR_NEXT(0x88E); XR_NEXT(0xCDF);
     pa_set(GFX_BITMAP | GFX_4BPP | GFX_H2 | GFX_V2, 0, BUF0, 80);
 
-    cap_step("Rectangles filled by the blitter. The Z180 only sets 10 registers for each.");
+    cap_step("Rectangles filled by the blitter. The Z180 only sets 6 (of 10) registers for each.");
     count = 0;
     t0 = xm_timer();
+    vfill_rect_setup();
     for (;;) {
         x = rnd() % 80;
         w = 1 + rnd() % 20;
@@ -2186,7 +2217,7 @@ static uint8_t part_blitter(void)
         y = rnd() % 240;
         h = 1 + rnd() % 60;
         if (y + h > 240) h = 240 - y;
-        vfill(BUF0 + y * 80 + x, w - 1, h - 1, 80 - w, (rnd() & 15) * 0x1111);
+        vfill_rect(BUF0 + y * 80 + x, w - 1, h - 1, 80 - w, (rnd() & 15) * 0x1111);
         count++;
         if ((uint16_t)(xm_timer() - t0) >= 10000) {
             strcpy(line, "Rectangles per second: ");
