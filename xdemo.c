@@ -2189,6 +2189,11 @@ static void ball_make(void)
     }
 }
 
+static uint16_t exp_color[16] = {
+    0x0000, 0x1111, 0x2222, 0x3333, 0x4444, 0x5555, 0x6666, 0x7777,
+    0x8888, 0x9999, 0xAAAA, 0xBBBB, 0xCCCC, 0xDDDD, 0xEEEE, 0xFFFF
+};
+
 static uint8_t part_blitter(void)
 {
     static int bx[NBALLS], by[NBALLS], vx[NBALLS], vy[NBALLS];
@@ -2217,7 +2222,7 @@ static uint8_t part_blitter(void)
         y = rnd() % 240;
         h = 1 + rnd() % 60;
         if (y + h > 240) h = 240 - y;
-        vfill_rect(BUF0 + y * 80 + x, w - 1, h - 1, 80 - w, (rnd() & 15) * 0x1111);
+        vfill_rect(BUF0 + y * 80 + x, w - 1, h - 1, 80 - w, exp_color[rnd() & 15]);
         count++;
         if ((uint16_t)(xm_timer() - t0) >= 10000) {
             strcpy(line, "Rectangles per second: ");
