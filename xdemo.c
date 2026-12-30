@@ -2198,7 +2198,7 @@ static uint8_t part_blitter(void)
 {
     static int bx[NBALLS], by[NBALLS], vx[NBALLS], vy[NBALLS];
     uint8_t r, i, back;
-    uint16_t x, y, w, h, count, t0, band, old;
+    uint16_t band, old;
     char line[60];
 
     cap_part(7);
@@ -2212,15 +2212,15 @@ static uint8_t part_blitter(void)
     pa_set(GFX_BITMAP | GFX_4BPP | GFX_H2 | GFX_V2, 0, BUF0, 80);
 
     cap_step("Rectangles filled by the blitter. The Z180 only sets 6 (of 10) registers for each.");
-    count = 0;
-    t0 = xm_timer();
+    uint16_t count = 0;
+    uint16_t t0 = xm_timer();
     vfill_rect_setup();
     for (;;) {
-        x = rnd() % 80;
-        w = 1 + rnd() % 20;
+        uint16_t x = rnd() % 80;
+        uint16_t w = 1 + rnd() % 20;
         if (x + w > 80) w = 80 - x;
-        y = rnd() % 240;
-        h = 1 + rnd() % 60;
+        uint16_t y = rnd() % 240;
+        uint16_t h = 1 + rnd() % 60;
         if (y + h > 240) h = 240 - y;
         vfill_rect(BUF0 + y * 80 + x, w - 1, h - 1, 80 - w, exp_color[rnd() & 15]);
         count++;
@@ -2261,11 +2261,11 @@ static uint8_t part_blitter(void)
 
     cap_step("12 balls with see-through edges, shifted to any pixel, double buffered.");
     blit_done();
-    for (y = 0; y < 15; y++)        /* checkerboard background, 16 x 16 */
-        for (x = 0; x < 20; x++)
+    for (uint16_t y = 0; y < 15; y++)        /* checkerboard background, 16 x 16 */
+        for (uint16_t x = 0; x < 20; x++)
             vfill(BGBUF + y * 16 * 80 + x * 4, 3, 15, 76, ((x + y) & 1) ? 0x8888 : 0x0000);
     ball_make();
-    for (i = 0; i < NBALLS; i++) {
+    for (uint16_t i = 0; i < NBALLS; i++) {
         bx[i] = rnd() % 280;
         by[i] = rnd() % 200;
         vx[i] = 1 + (rnd() & 3);
@@ -2275,7 +2275,7 @@ static uint8_t part_blitter(void)
     }
     back = 1;
     for (;;) {
-        w = back ? BUF1 : BUF0;
+        uint16_t w = back ? BUF1 : BUF0;
         blit(0, 0, 0, 0, BGBUF, 0, w, 0xFF00, 0, 80 * 240 - 1);
         for (i = 0; i < NBALLS; i++) {
             blit(0x0010, 0, (i & 1) ? 0x8888 : 0, 0xFFFF, BALL, 80 - 9,
